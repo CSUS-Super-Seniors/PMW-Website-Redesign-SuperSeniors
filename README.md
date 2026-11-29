@@ -753,6 +753,14 @@ Code that needs "this person's customer record, or a new one" calls `matchOrCrea
 
 If a migration changes a table that `supabase/seed.sql` fills (customers, customer_notes, inquiries, jobs, job_steps), update the seed in the same pull request. `db:reset` runs it after the migrations.
 
+Every migration that creates a table, view, sequence or function must also grant access to it. The hosted Supabase projects don't grant new objects to the API roles automatically, but local Supabase does, so a missing grant works locally and then returns 403 `permission denied for table ...` on the hosted project.
+
+- Tables: enable row level security and add policies, then grant `authenticated` and `service_role` only the operations they use. `anon` never inserts, updates or deletes, and only reads tables that have an anon read policy (use column grants when some columns are private).
+- Views: select only.
+- Sequences: `usage, select` for each role that inserts into the table.
+- Functions: `revoke all ... from public`, then `grant execute` only to the roles that call it.
+- Add checks for the new grants to `supabase/tests` (see `data_api_grants.test.sql`). Test what a role can't do, because local Supabase lets every role do everything by default.
+
 ### Repeat customers (SSPMW-379)
 
 A customer is **Repeat** once they have two or more jobs with status `completed`. Scheduled, in-progress and cancelled jobs do not count, and nobody sets Repeat by hand.

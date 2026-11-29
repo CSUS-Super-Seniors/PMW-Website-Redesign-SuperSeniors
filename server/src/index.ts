@@ -17,6 +17,7 @@ import {
   createEstimateSubmitHandler,
 } from './estimateSubmission.js';
 import { createDeclineEmailFromConfig } from './declineEmail.js';
+import { createJobCreateBackend } from './jobCreate.js';
 import { createTestimonialsBackend } from './testimonials.js';
 try {
   const config = loadConfig();
@@ -49,6 +50,7 @@ try {
     staffInvite: createStaffInviteBackend(supabase, {
       ownerPortalOrigin: config.ownerPortalOrigin,
     }),
+    jobCreate: createJobCreateBackend(supabase),
     testimonials: createTestimonialsBackend(supabase),
     jobs: createJobBackend(supabase),
   }).listen(config.port, '0.0.0.0', () => {

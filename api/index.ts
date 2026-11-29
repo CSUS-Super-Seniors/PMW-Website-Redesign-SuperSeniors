@@ -9,6 +9,7 @@ import { createServiceAreaBackend } from '../server/src/serviceArea.js';
 import { createDeclineEmailFromConfig } from '../server/src/declineEmail.js';
 import { createAuthBackend, createSupabaseAdmin } from '../server/src/supabase.js';
 import { createAcceptInquiryBackend } from '../server/src/acceptInquiry.js';
+import { createJobCreateBackend } from '../server/src/jobCreate.js';
 import { createCustomerBackend } from '../server/src/createCustomer.js';
 import { withVercelOrigins } from '../server/src/vercelOrigins.js';
 import { createStaffBackend } from '../server/src/staff.js';
@@ -49,6 +50,7 @@ const app = createApp(config, createAuthBackend(config, supabase), contact, {
   staffInvite: createStaffInviteBackend(supabase, {
     ownerPortalOrigin: config.ownerPortalOrigin,
   }),
+  jobCreate: createJobCreateBackend(supabase),
   testimonials: createTestimonialsBackend(supabase),
   jobs: createJobBackend(supabase),
 });
