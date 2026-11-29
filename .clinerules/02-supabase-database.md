@@ -10,7 +10,7 @@
 
 ## Grants: required for every new table, view, sequence and function
 
-Our Supabase projects were created after Supabase stopped granting new objects to the API roles automatically (May 30, 2026). A table with no `grant` makes the Data API return 403 `permission denied for table ...` before RLS even runs. In November 2026 this broke the Inquiries, Schedule, Customers and Service Area pages until `20261129000000_grant_data_api_privileges.sql` fixed it.
+Our Supabase projects were created after Supabase stopped granting new objects to the API roles automatically (May 30, 2026). A table with no `grant` makes the Data API return 403 `permission denied for table ...` before RLS even runs. In November 2026 this broke the Inquiries, Schedule, Customers and Service Area pages until the data API grants hotfix (PR #87) fixed it.
 
 So the same migration that creates an object must also grant access to it, and only the access that's needed:
 

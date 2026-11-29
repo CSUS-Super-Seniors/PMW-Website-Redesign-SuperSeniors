@@ -103,14 +103,15 @@ jobs:
             curl -sSf -u "$JIRA_EMAIL:$JIRA_API_TOKEN" "$JIRA/$PARENT?$FIELDS" -o .ai-review/jira/parent.json
           fi
 
-      # The PR branch is untrusted: a PR could add Claude settings, hooks, or
-      # changed review plugins. Put main's copies back before Claude starts.
+      # The PR branch is untrusted: a PR could add Claude settings, hooks,
+      # changed review plugins, or changed team rules (.clinerules, which
+      # CLAUDE.md imports). Put main's copies back before Claude starts.
       # The PR's own versions are kept in .claude-pr/ so reviewers can read them.
       - name: Restore Claude config from main
         run: |
           git fetch --no-tags origin main
           mkdir -p .claude-pr
-          for p in .claude .mcp.json .claude.json .gitmodules .ripgreprc CLAUDE.md CLAUDE.local.md .husky; do
+          for p in .claude .mcp.json .claude.json .gitmodules .ripgreprc CLAUDE.md CLAUDE.local.md .clinerules .husky; do
             if [ -e "$p" ]; then
               cp -r "$p" .claude-pr/
               rm -rf "$p"

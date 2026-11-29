@@ -1,6 +1,6 @@
 # PMW Website Redesign: project context
 
-These rules apply to every Cline task in this repo, for every teammate. `CLAUDE.md` loads this same folder for Claude Code and the AI review bot, so everyone's AI follows one set of rules. If a rule here seems to conflict with `CLAUDE.md` or the README, stop and ask instead of picking one.
+These rules apply to every Cline task in this repo, for every teammate. `CLAUDE.md` loads this same folder for Claude Code and the AI review bot, so everyone's AI follows one set of rules. If a rule here seems to conflict with `CLAUDE.md` or the README, don't pick one. Stop and ask the person you're working with. In an automated review, report the conflict as a finding instead.
 
 ## What we're building
 
