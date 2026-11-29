@@ -9,6 +9,7 @@ import { Badge, Button, ErrorBanner } from '../components/ui';
 import { CUSTOMERS_PATH } from '../components/customers/customerRoutes';
 import { routes } from '../config/site';
 import { formatJobDate, jobStatusBadgeVariants, jobStatusLabels } from '../lib/jobFormat';
+import { formatProfileTimestamp } from '../lib/customerProfileFormat';
 import NoPermissionPage from './NoPermissionPage';
 
 const linkStyles =
@@ -142,8 +143,8 @@ export default function CustomerProfilePage() {
   return (
     <main className="w-full px-4 py-6 md:px-8">
       {backLink}
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
+      <div className="mt-4 flex flex-col items-start justify-between gap-4 md:flex-row">
+        <div className="w-full min-w-0 md:flex-1">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="type-h3 [overflow-wrap:anywhere]">{name}</h1>
             <Badge variant={profile.stats.isRepeat ? 'success' : 'info'}>
@@ -187,7 +188,7 @@ export default function CustomerProfilePage() {
               </Detail>
               <Detail label="Text messages allowed">{profile.textOk ? 'Yes' : 'No'}</Detail>
               <Detail label="Last updated">
-                {formatJobDate(profile.updatedAt) || 'Not provided'}
+                {formatProfileTimestamp(profile.updatedAt) || 'Not provided'}
               </Detail>
             </dl>
           </section>
@@ -203,7 +204,7 @@ export default function CustomerProfilePage() {
                 {profile.notes.items.map((note) => (
                   <li key={note.id} className="rounded-md bg-neutral-50 p-3">
                     <time className="type-caption text-neutral-600" dateTime={note.createdAt}>
-                      {formatJobDate(note.createdAt)}
+                      {formatProfileTimestamp(note.createdAt)}
                     </time>
                     <p className="type-body mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
                       {note.body}
@@ -269,10 +270,10 @@ export default function CustomerProfilePage() {
                     <th scope="col" className="w-[30%] px-2 py-3 font-medium">
                       Date
                     </th>
-                    <th scope="col" className="w-[36%] px-2 py-3 font-medium">
+                    <th scope="col" className="px-2 py-3 font-medium">
                       Service
                     </th>
-                    <th scope="col" className="px-2 py-3 font-medium">
+                    <th scope="col" className="w-28 px-2 py-3 font-medium">
                       Status
                     </th>
                   </tr>
@@ -281,7 +282,9 @@ export default function CustomerProfilePage() {
                   {profile.jobs.items.map((job) => (
                     <tr key={job.id} className="align-top">
                       <td className="px-2 py-3 [overflow-wrap:anywhere]">
-                        {formatJobDate(job.completedDate || job.scheduledDate || job.createdAt)}
+                        {job.completedDate || job.scheduledDate
+                          ? formatJobDate(job.completedDate || job.scheduledDate)
+                          : formatProfileTimestamp(job.createdAt)}
                       </td>
                       <td className="px-2 py-3 [overflow-wrap:anywhere]">
                         <Link
@@ -297,12 +300,10 @@ export default function CustomerProfilePage() {
                       </td>
                       <td className="px-2 py-3">
                         <Badge
-                          className="max-w-full whitespace-normal break-words"
+                          className="max-w-full whitespace-normal break-normal"
                           variant={jobStatusBadgeVariants[job.status]}
                         >
-                          <span className="min-w-0 [overflow-wrap:anywhere]">
-                            {jobStatusLabels[job.status]}
-                          </span>
+                          {jobStatusLabels[job.status]}
                         </Badge>
                       </td>
                     </tr>

@@ -126,9 +126,66 @@ function region(name: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('Customer profile', () => {
+  it('uses local instant dates for notes, updates and creation fallbacks, not calendar fields', async () => {
+    const nativeFormat = Date.prototype.toLocaleDateString;
+    vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (
+      this: Date,
+      locales,
+      options,
+    ) {
+      // Only timestamp-derived dates have the exact UTC instant below. Date-only
+      // fields continue through the calendar-date formatter unchanged.
+      return nativeFormat.call(this, locales, {
+        ...options,
+        ...(this.toISOString() === '2026-11-28T01:30:00.000Z'
+          ? { timeZone: 'America/Los_Angeles' }
+          : {}),
+      });
+    });
+    const profile = sampleProfile();
+    profile.updatedAt = '2026-11-28T01:30:00Z';
+    profile.notes.items[0].createdAt = profile.updatedAt;
+    profile.jobs.items[0] = {
+      ...profile.jobs.items[0],
+      completedDate: null,
+      scheduledDate: null,
+      createdAt: profile.updatedAt,
+    };
+    profile.stats.lastVisitDate = '2026-11-28';
+    profile.nextFollowUpDate = '2026-12-05';
+    fakeServer(() => Response.json(profile));
+    renderPage();
+    await screen.findByRole('heading', { name: 'Margaret Lewis' });
+    expect(region('Contact information').getByText('Nov 27, 2026')).toBeInTheDocument();
+    expect(region('Customer notes').getByText('Nov 27, 2026')).toBeInTheDocument();
+    expect(region('Complete job history').getByText('Nov 27, 2026')).toBeInTheDocument();
+    expect(region('Visit count').getByText('Nov 28, 2026')).toBeInTheDocument();
+    expect(region('Visit count').getByText('Dec 5, 2026')).toBeInTheDocument();
+  });
+
+  it('stacks phone header actions and keeps status words intact', async () => {
+    const profile = sampleProfile();
+    profile.jobs.items[1].status = 'in_progress';
+    fakeServer(() => Response.json(profile));
+    renderPage();
+    const heading = await screen.findByRole('heading', { name: 'Margaret Lewis' });
+    expect(heading.parentElement?.parentElement).toHaveClass('w-full', 'md:flex-1');
+    expect(heading.parentElement?.parentElement?.parentElement).toHaveClass(
+      'flex-col',
+      'md:flex-row',
+    );
+    for (const label of ['Completed', 'Scheduled', 'In Progress']) {
+      expect(region('Complete job history').getByText(label)).toHaveClass(
+        'break-normal',
+        'whitespace-normal',
+      );
+    }
+  });
+
   it('shows contact details, notes, follow-up and completed-job statistics', async () => {
     fakeServer();
     renderPage();

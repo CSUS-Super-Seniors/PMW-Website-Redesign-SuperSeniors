@@ -1019,7 +1019,6 @@ A repository admin must mark both job checks as required under the `main`
 branch protection rule (or repository ruleset) before a failing test can
 prevent merging. Use the exact check names above after an initial PR run.
 
-<<<<<<< HEAD
 ### Customer profile (SSPMW-350 / SSPMW-357 / SSPMW-358)
 
 Owners can open `/portal/customers/<customer UUID>` directly. K1 (SSPMW-338)
@@ -1038,7 +1037,7 @@ receive 401. Lookup failures return a generic 503, rather than a misleading empt
 profile. Successful profile responses use `Cache-Control: no-store`.
 
 Database prerequisite: apply
-`supabase/migrations/20261127000000_grant_service_role_customer_profile_select.sql`
+`supabase/migrations/20261128120000_grant_service_role_customer_profile_select.sql`
 through the normal migration deployment process before using the profile endpoint.
 It explicitly grants `service_role` SELECT on `customers`, `customer_notes`, and
 `jobs`, including the underlying reads required by the security-invoker
@@ -1047,6 +1046,12 @@ privileges; missing grants cause a generic profile 503 even when owner login wor
 This migration does not change browser-role grants or RLS policies. Regression
 coverage is in `supabase/tests/customer_profile_service_role.test.sql`; run
 `npm run db:test` against local Supabase after applying migrations locally.
+
+The prerequisite grant migration and its pgTAP test landed separately in merged
+PR #86 and have been deployed to staging. This profile change adds no migration.
+Notes, last updated, and creation-date fallbacks parse timestamps as instants and
+display the viewer's local date. Job completed/scheduled dates and follow-up dates
+remain calendar-stable date-only values.
 
 The visit count and Total visits both use K8's `customer_repeat_status` view:
 `completed_job_count` counts only completed jobs and `is_repeat` is the shared
@@ -1081,6 +1086,14 @@ Design and integration notes:
   despite the sample note describing three completed jobs. Stored jobs, rather
   than note text or mockup example counts, determine the statistics.
 
+Manual staging verification before the latest phone/date fixes covered a populated
+profile with two completed visits, one repeat visit, Repeat status, Nov 27 last
+visit, Dec 5 follow-up, two notes, and four jobs over two pages. Statistics stayed
+stable during pagination; empty and missing profiles were also verified, with no
+horizontal scrolling observed. Updated desktop/phone screenshots and a visual
+recheck after these fixes are still pending; no phone mockup was supplied. The
+default seed description above is not a claim about the current staging fixture.
+
 Validation: run `npm run format`, `npm run lint`, `npm run format:check`,
 `npm run typecheck`, and `npm test`. Profile backend and route tests use the
 seeded customer / job / notes fixture, then exercise mixed job statuses, dates,
@@ -1091,7 +1104,7 @@ and phone widths, including long contact fields and note bodies; there should be
 no horizontal page scrolling. Confirm the missing-customer state with an unused
 UUID. Exercise a fixture with completed jobs to check counts, last visit and the
 Repeat badge; the unchanged default seed deliberately has no completed visits.
-=======
+
 ## Job number sequence (SSPMW-330)
 
 Jobs receive `J-` numbers from the existing `job_number_seq`; a check constraint
@@ -1112,4 +1125,3 @@ npm run test:job-number-db
 
 The test refuses hosted Supabase and non-local hosts or ports. CI runs it in the local
 Supabase RLS job.
->>>>>>> origin/main
