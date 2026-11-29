@@ -6,6 +6,7 @@ import { createContactBackend } from './contact.js';
 import { createAcceptInquiryBackend } from './acceptInquiry.js';
 import { createCustomerBackend } from './createCustomer.js';
 import { createServiceAreaBackend } from './serviceArea.js';
+import { createPublicHomeBackend } from './publicHome.js';
 import { createEstimatePhotosBackend } from './estimatePhotos.js';
 import { createInquiryBackend } from './inquiries.js';
 import { createJobBackend } from './jobs.js';
@@ -16,6 +17,7 @@ import {
   createEstimateSubmitHandler,
 } from './estimateSubmission.js';
 import { createDeclineEmailFromConfig } from './declineEmail.js';
+import { createJobCreateBackend } from './jobCreate.js';
 import { createTestimonialsBackend } from './testimonials.js';
 try {
   const config = loadConfig();
@@ -32,6 +34,7 @@ try {
   const photos = createEstimatePhotosBackend(supabase, config.supabaseServiceRoleKey);
   const serviceArea = createServiceAreaBackend(supabase);
   const server = createApp(config, createAuthBackend(config, supabase), contact, {
+    publicHome: createPublicHomeBackend(supabase),
     serviceArea,
     photos,
     inquiries: createInquiryBackend(supabase),
@@ -45,6 +48,7 @@ try {
     ),
     declineEmail: createDeclineEmailFromConfig(config),
     staff: createStaffBackend(supabase),
+    jobCreate: createJobCreateBackend(supabase),
     testimonials: createTestimonialsBackend(supabase),
     jobs: createJobBackend(supabase),
   }).listen(config.port, '0.0.0.0', () => {

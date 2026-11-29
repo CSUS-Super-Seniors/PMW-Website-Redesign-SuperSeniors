@@ -6,9 +6,11 @@ import { loadConfig } from '../server/src/config.js';
 import { createContactBackend } from '../server/src/contact.js';
 import { createTestimonialsBackend } from '../server/src/testimonials.js';
 import { createServiceAreaBackend } from '../server/src/serviceArea.js';
+import { createPublicHomeBackend } from '../server/src/publicHome.js';
 import { createDeclineEmailFromConfig } from '../server/src/declineEmail.js';
 import { createAuthBackend, createSupabaseAdmin } from '../server/src/supabase.js';
 import { createAcceptInquiryBackend } from '../server/src/acceptInquiry.js';
+import { createJobCreateBackend } from '../server/src/jobCreate.js';
 import { createCustomerBackend } from '../server/src/createCustomer.js';
 import { withVercelOrigins } from '../server/src/vercelOrigins.js';
 import { createStaffBackend } from '../server/src/staff.js';
@@ -32,6 +34,7 @@ const contact = config.contactEmail
 const photos = createEstimatePhotosBackend(supabase, config.supabaseServiceRoleKey);
 const serviceArea = createServiceAreaBackend(supabase);
 const app = createApp(config, createAuthBackend(config, supabase), contact, {
+  publicHome: createPublicHomeBackend(supabase),
   serviceArea,
   photos,
   inquiries: createInquiryBackend(supabase),
@@ -45,6 +48,7 @@ const app = createApp(config, createAuthBackend(config, supabase), contact, {
   ),
   declineEmail: createDeclineEmailFromConfig(config),
   staff: createStaffBackend(supabase),
+  jobCreate: createJobCreateBackend(supabase),
   testimonials: createTestimonialsBackend(supabase),
   jobs: createJobBackend(supabase),
 });
