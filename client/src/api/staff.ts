@@ -25,7 +25,7 @@ export type StaffMutationResult =
   | { status: 'conflict'; message?: string }
   | { status: 'error' };
 
-function isStaffAccount(value: unknown): value is StaffAccount {
+export function isStaffAccount(value: unknown): value is StaffAccount {
   if (!value || typeof value !== 'object') return false;
   const row = value as Record<string, unknown>;
   return (

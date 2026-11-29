@@ -9,6 +9,8 @@ export function useStaffAccounts(): {
   retry: () => void;
   updateRole: (staffId: string, role: StaffAccount['role']) => void;
   markInactive: (staffId: string) => void;
+  /** Shows a person who was just invited without loading the whole list again. */
+  add: (person: StaffAccount) => void;
 } {
   const { session } = useAuth();
   const accessToken = session?.access_token;
@@ -75,5 +77,15 @@ export function useStaffAccounts(): {
     });
   }
 
-  return { state, retry, updateRole, markInactive };
+  function add(person: StaffAccount) {
+    setResult((current) => {
+      if (!current || current.userId !== userId || current.value.status !== 'ok') return current;
+      const others = current.value.staff.filter((row) => row.id !== person.id);
+      // Same order as the server: by name.
+      const staff = [...others, person].sort((a, b) => a.fullName.localeCompare(b.fullName));
+      return { ...current, value: { status: 'ok', staff } };
+    });
+  }
+
+  return { state, retry, updateRole, markInactive, add };
 }

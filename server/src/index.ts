@@ -11,6 +11,8 @@ import { createEstimatePhotosBackend } from './estimatePhotos.js';
 import { createInquiryBackend } from './inquiries.js';
 import { createJobBackend } from './jobs.js';
 import { createStaffBackend } from './staff.js';
+import { createStaffInviteBackend } from './staffInvite.js';
+import { createCustomerListBackend } from './customers.js';
 import { warnIfOwnerNoticeUnavailable } from './ownerNoticeEmail.js';
 import {
   createEstimateSubmissionBackend,
@@ -48,6 +50,10 @@ try {
     ),
     declineEmail: createDeclineEmailFromConfig(config),
     staff: createStaffBackend(supabase),
+    staffInvite: createStaffInviteBackend(supabase, {
+      ownerPortalOrigin: config.ownerPortalOrigin,
+    }),
+    customers: createCustomerListBackend(supabase),
     jobCreate: createJobCreateBackend(supabase),
     testimonials: createTestimonialsBackend(supabase),
     jobs: createJobBackend(supabase),

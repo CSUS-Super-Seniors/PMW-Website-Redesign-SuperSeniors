@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { AddEmployeeDialog } from '../components/staff/AddEmployeeDialog';
 import {
   changeStaffRole,
   removeStaffAccount,
@@ -234,11 +235,12 @@ function StaffContent({
 
 export default function StaffAccountsPage() {
   const { session } = useAuth();
-  const { state, retry, updateRole, markInactive } = useStaffAccounts();
+  const { state, retry, updateRole, markInactive, add } = useStaffAccounts();
   const [dialog, setDialog] = useState<StaffDialog>(null);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const [toast, setToast] = useState<string>();
+  const [adding, setAdding] = useState(false);
   const mutationInProgress = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusPageAfterRemoval = useRef(false);
@@ -334,9 +336,14 @@ export default function StaffAccountsPage() {
       <h1 ref={headingRef} tabIndex={-1} className="sr-only">
         Staff accounts
       </h1>
-      <p className="type-body text-neutral-600">
-        People who can log in to the owner tools. Only owners can see this page.
-      </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="type-body text-neutral-600">
+          People who can log in to the owner tools. Only owners can see this page.
+        </p>
+        <Button className="w-full shrink-0 sm:w-auto" onClick={() => setAdding(true)}>
+          Add employee
+        </Button>
+      </div>
       <div className="mt-6">
         <StaffContent
           state={state}
@@ -399,6 +406,7 @@ export default function StaffAccountsPage() {
       )}
 
       {toast && <Toast message={toast} onDismiss={() => setToast(undefined)} />}
+      <AddEmployeeDialog isOpen={adding} onClose={() => setAdding(false)} onInvited={add} />
     </main>
   );
 }
