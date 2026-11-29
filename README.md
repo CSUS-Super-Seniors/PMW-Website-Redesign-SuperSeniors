@@ -43,41 +43,43 @@ jobs and local development commands are unchanged.
 
 ## Scripts (run from the repo root)
 
-| Script                           | What it does                                                                                        |
-| -------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `npm run dev:client`             | Start the Vite dev server                                                                           |
-| `npm run dev:server`             | Start the API with auto reload                                                                      |
-| `npm run lint`                   | ESLint across client and server                                                                     |
-| `npm run format`                 | Format everything with Prettier                                                                     |
-| `npm run format:check`           | Check formatting (what CI runs)                                                                     |
-| `npm run typecheck`              | TypeScript check for both workspaces                                                                |
-| `npm test`                       | Vitest for both workspaces                                                                          |
-| `npm run build`                  | Production build of client and server                                                               |
-| `npm run db:start`               | Start the local Supabase stack (needs Docker)                                                       |
-| `npm run db:stop`                | Stop the local Supabase stack                                                                       |
-| `npm run db:migration -- <name>` | Create a new empty migration file in `supabase/migrations` (does not apply it)                      |
-| `npm run db:migrate`             | Apply new migrations to the local database                                                          |
-| `npm run db:reset`               | Rebuild the local database from all migrations and `supabase/seed.sql`. Deletes existing local data |
-| `npm run db:seed`                | Load the Figma sample data into `SEED_DATABASE_URL` (local, dev or staging). Refuses production     |
-| `npm run test:seed`              | Rerun `supabase/seed.sql` against `SEED_TEST_DATABASE_URL` and check the result (CI runs it)        |
-| `npm run verify:storage`         | Verify bucket settings, access controls, signed URLs, and expiration against local Supabase         |
+| Script                           | What it does                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `npm run dev:client`             | Start the Vite dev server                                                                              |
+| `npm run dev:server`             | Start the API with auto reload                                                                         |
+| `npm run lint`                   | ESLint across client and server                                                                        |
+| `npm run format`                 | Format everything with Prettier                                                                        |
+| `npm run format:check`           | Check formatting (what CI runs)                                                                        |
+| `npm run typecheck`              | TypeScript check for both workspaces                                                                   |
+| `npm test`                       | Vitest for both workspaces                                                                             |
+| `npm run build`                  | Production build of client and server                                                                  |
+| `npm run db:start`               | Start the local Supabase stack (needs Docker)                                                          |
+| `npm run db:stop`                | Stop the local Supabase stack                                                                          |
+| `npm run db:migration -- <name>` | Create a new empty migration file in `supabase/migrations` (does not apply it)                         |
+| `npm run db:migrate`             | Apply new migrations to the local database                                                             |
+| `npm run db:reset`               | Rebuild the local database from all migrations and `supabase/seed.sql`. Deletes existing local data    |
+| `npm run db:seed`                | Load the Figma sample data into `SEED_DATABASE_URL` (local, dev or staging). Refuses production        |
+| `npm run test:seed`              | Rerun `supabase/seed.sql` against `SEED_TEST_DATABASE_URL` and check the result (CI runs it)           |
+| `npm run test:job-number-db`     | Test job-number assignment, uniqueness, immutability, cancellation and deletion against local Supabase |
+| `npm run verify:storage`         | Verify bucket settings, access controls, signed URLs, and expiration against local Supabase            |
 
 ## Environment variables
 
 Copy `server/.env.example` to `server/.env`. Never commit `.env` files or keys.
 
-| Variable                    | Purpose                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------- |
-| `PORT`                      | API port (default 3001)                                                                     |
-| `NODE_ENV`                  | `development` locally                                                                       |
-| `CLIENT_ORIGINS`            | Comma-separated origins allowed by CORS (the client, `http://localhost:5173` locally)       |
-| `SUPABASE_URL`              | Supabase API URL. For local development, use the URL from `npx supabase status`             |
-| `SUPABASE_PUBLISHABLE_KEY`  | Supabase publishable (anon) key                                                             |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key. Server only: never use it in `client/` or send it to the browser |
-| `SEED_DATABASE_URL`         | Database `npm run db:seed` writes to. Holds a password, so keep it only in `server/.env`    |
-| `SEED_ALLOWED_PROJECT_REFS` | Dev and staging Supabase project refs the seed may run against (comma-separated)            |
-| `SEED_BLOCKED_PROJECT_REFS` | Production project refs. The seed always refuses these, even if they are also allowed       |
-| `SEED_TEST_DATABASE_URL`    | Local database for `npm run test:seed`. Its changes are rolled back. Leave blank to skip it |
+| Variable                       | Purpose                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------- |
+| `PORT`                         | API port (default 3001)                                                                     |
+| `NODE_ENV`                     | `development` locally                                                                       |
+| `CLIENT_ORIGINS`               | Comma-separated origins allowed by CORS (the client, `http://localhost:5173` locally)       |
+| `SUPABASE_URL`                 | Supabase API URL. For local development, use the URL from `npx supabase status`             |
+| `SUPABASE_PUBLISHABLE_KEY`     | Supabase publishable (anon) key                                                             |
+| `SUPABASE_SERVICE_ROLE_KEY`    | Supabase service role key. Server only: never use it in `client/` or send it to the browser |
+| `SEED_DATABASE_URL`            | Database `npm run db:seed` writes to. Holds a password, so keep it only in `server/.env`    |
+| `SEED_ALLOWED_PROJECT_REFS`    | Dev and staging Supabase project refs the seed may run against (comma-separated)            |
+| `SEED_BLOCKED_PROJECT_REFS`    | Production project refs. The seed always refuses these, even if they are also allowed       |
+| `SEED_TEST_DATABASE_URL`       | Local database for `npm run test:seed`. Its changes are rolled back. Leave blank to skip it |
+| `JOB_NUMBER_TEST_DATABASE_URL` | Local PostgreSQL database for `npm run test:job-number-db`                                  |
 
 ### Client (`client/.env`)
 
@@ -670,7 +672,7 @@ characters), `status` (`new` or `repeat`), and `from` / `to` (`YYYY-MM-DD`, last
 inclusive). It answers `{ customers, total, page, pageSize }`, and 400 for anything else.
 
 The rules live in the database function `public.list_customers`
-(`supabase/migrations/20261128000000_list_customers.sql`):
+(`supabase/migrations/20261129040000_list_customers.sql`):
 
 - Soft-deleted customers (`deleted_at` set) never appear.
 - **Jobs** counts jobs that are not cancelled. **Repeat** is two or more of them (K8, SSPMW-379);
@@ -854,6 +856,42 @@ These development-only previews simulate the sending and result states without
 saving or emailing messages. Leave the value empty to use the API.
 Production builds always use the API, even if a stub is configured.
 
+## Testimonials preview
+
+For local screenshots, set `VITE_TESTIMONIALS_STUB=success` in
+`client/.env.development.local`, restart `npm run dev:client`, and open
+`/testimonials`. Three sample cards show five stars, four stars, and five outlined
+stars labeled "Not rated". Submitting the form simulates sending and success without calling the
+API or saving a database row. Use `failure` to preview a failed submission.
+
+Remove the value and restart Vite to use the real API again. Production builds
+always use the API and exclude these sample cards.
+Before running browser tests, stop any preview-enabled Vite server so Playwright
+can start its own server with the preview disabled.
+
+### Public testimonial protections
+
+- `GET /api/public/testimonials` returns at most the newest 50 approved records
+  with publish permission, ordered by submission time and ID. Older records are
+  retained in the database but are not returned by this endpoint. Pagination is
+  not implemented.
+- List reads allow 60 requests per visitor per minute; submissions retain their
+  separate limit of five per visitor per minute. Over-limit requests receive
+  HTTP 429, a friendly message, `Retry-After`, and `Cache-Control: no-store`,
+  without calling the testimonial database backend.
+- The form sends the off-screen `pmw_extra` honeypot. It is excluded from keyboard
+  and screen-reader navigation and marked `autocomplete="off"`. A filled trap gets the
+  normal-looking success reply, but nothing is saved. Empty or omitted traps
+  proceed to validation; the field is removed before validation and never saved.
+  Logs record only a generic dropped-submission message, without customer data.
+
+These protections reuse the estimate form's rate limiter and honeypot middleware.
+IPv4 addresses count individually; IPv6 visitors count by /64 network. Counters
+live in each server instance's memory, reset on restart, and are separate across
+instances. The existing `TRUST_PROXY_HOPS` setting must match the hosting proxy
+so requests are counted against the visitor's address. The honeypot catches bots
+that fill hidden fields; scripts that omit it still face the submission limit.
+
 ## Workflow
 
 1. Pull the latest `main`, then create a branch named after the Jira key: `SSPMW-123-short-description`.
@@ -1006,3 +1044,24 @@ GitHub Actions runs the existing **Lint, format, and test** check and the new
 A repository admin must mark both job checks as required under the `main`
 branch protection rule (or repository ruleset) before a failing test can
 prevent merging. Use the exact check names above after an initial PR run.
+
+## Job number sequence (SSPMW-330)
+
+Jobs receive `J-` numbers from the existing `job_number_seq`; a check constraint
+enforces the `J-` followed by digits format, the unique constraint rejects duplicates,
+and a trigger prevents changing a number after assignment. Valid explicit numbers remain
+available for seed data. Database integration tests cover automatic and concurrent
+assignment on separate Postgres connections, format validation, duplicate rejection,
+cancellation, immutability and no reuse after deletion. Tests clean up their jobs and
+customers; sequence gaps are expected.
+
+Run against local Supabase after applying migrations. Set
+`JOB_NUMBER_TEST_DATABASE_URL` in your shell to
+`postgresql://postgres:postgres@127.0.0.1:54322/postgres`, then run:
+
+```bash
+npm run test:job-number-db
+```
+
+The test refuses hosted Supabase and non-local hosts or ports. CI runs it in the local
+Supabase RLS job.
