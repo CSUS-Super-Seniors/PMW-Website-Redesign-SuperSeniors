@@ -14,6 +14,8 @@ import {
   ESTIMATE_HONEYPOT_FIELD,
   ESTIMATE_RATE_LIMIT_MESSAGE,
   SERVICE_AREA_RATE_LIMIT_MESSAGE,
+  RECENT_GALLERY_PATH,
+  recentGallerySchema,
   jobCreateSchema,
   mapJobCreateErrors,
   todayInBusinessZone,
@@ -42,6 +44,7 @@ import { parseJobListQuery, type JobBackend } from './jobs.js';
 import { notifyCustomerOfDecline, type DeclineEmailSender } from './declineEmail.js';
 import { rejectHoneypot } from './lib/honeypot.js';
 import { createRateLimiter } from './lib/rateLimit.js';
+import type { PublicHomeBackend } from './publicHome.js';
 import type { JobCreateBackend } from './jobCreate.js';
 import type { TestimonialsBackend } from './testimonials.js';
 
@@ -50,6 +53,7 @@ export const ESTIMATE_SUBMIT_PATH = '/api/estimates';
 
 /** Optional backends. Each route answers 503 or 501 when its backend is missing. */
 export interface AppOptions {
+  publicHome?: PublicHomeBackend;
   serviceArea?: ServiceAreaBackend;
   photos?: EstimatePhotosBackend;
   /** The SSPMW-70 handler that saves the inquiry. It only sees requests that pass. */
@@ -103,6 +107,7 @@ export function createApp(
   backend: AuthBackend,
   contact?: ContactBackend,
   {
+    publicHome,
     serviceArea,
     estimateSubmit,
     photos,
@@ -137,6 +142,26 @@ export function createApp(
       allowedHeaders: ['Authorization', 'Content-Type'],
     }),
   );
+  // Public reads run before staff authentication and never share its Supabase session.
+  app.use(
+    RECENT_GALLERY_PATH,
+    createRateLimiter({
+      max: 60,
+      windowMs: 60_000,
+      maxVisitors: 10_000,
+      message: 'Too many requests. Please wait a minute and try again.',
+    }),
+  );
+  app.get(RECENT_GALLERY_PATH, async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      if (!publicHome) throw new Error('Public content unavailable');
+      res.json(recentGallerySchema.parse({ items: await publicHome.recentWork() }));
+    } catch {
+      console.error('Recent gallery work could not be loaded');
+      res.status(503).json({ error: 'We could not load our recent work. Please try again.' });
+    }
+  });
   // Share SSPMW-95's bounded, proxy-aware limiter with the photo endpoints.
   app.use(
     '/api/estimates/photos',
@@ -240,6 +265,7 @@ export function createApp(
         if (!serviceArea) throw new Error('Missing service area backend');
         res.json({ cities: await serviceArea.listActiveCities() });
       } catch {
+        console.error('Service cities could not be loaded');
         res
           .status(503)
           .json({ error: 'We could not load the cities we serve. Please try again or call us.' });

@@ -170,7 +170,9 @@ for (const width of [1280, 390]) {
 
     await page.getByRole('link', { name: 'Return home', exact: true }).click();
     await expect(page).toHaveURL('/');
-    await expect(page.getByRole('heading', { name: 'Peterson Mobile Woodworking' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Furniture repair that comes to you' }),
+    ).toBeVisible();
   });
 
   test(`starting another estimate clears submitted details and photos at ${width}px`, async ({
