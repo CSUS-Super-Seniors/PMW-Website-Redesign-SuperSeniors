@@ -4,6 +4,7 @@ import { createJobBackend } from '../server/src/jobs.js';
 import { createApp } from '../server/src/app.js';
 import { loadConfig } from '../server/src/config.js';
 import { createContactBackend } from '../server/src/contact.js';
+import { createTestimonialsBackend } from '../server/src/testimonials.js';
 import { createServiceAreaBackend } from '../server/src/serviceArea.js';
 import { createDeclineEmailFromConfig } from '../server/src/declineEmail.js';
 import { createAuthBackend, createSupabaseAdmin } from '../server/src/supabase.js';
@@ -30,8 +31,9 @@ const contact = config.contactEmail
   : undefined;
 
 const photos = createEstimatePhotosBackend(supabase, config.supabaseServiceRoleKey);
+const serviceArea = createServiceAreaBackend(supabase);
 const app = createApp(config, createAuthBackend(config, supabase), contact, {
-  serviceArea: createServiceAreaBackend(supabase),
+  serviceArea,
   photos,
   inquiries: createInquiryBackend(supabase),
   acceptInquiry: createAcceptInquiryBackend(supabase),
@@ -45,6 +47,7 @@ const app = createApp(config, createAuthBackend(config, supabase), contact, {
   declineEmail: createDeclineEmailFromConfig(config),
   staff: createStaffBackend(supabase),
   jobCreate: createJobCreateBackend(supabase),
+  testimonials: createTestimonialsBackend(supabase),
   jobs: createJobBackend(supabase),
 });
 

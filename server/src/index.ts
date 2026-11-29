@@ -17,6 +17,7 @@ import {
 } from './estimateSubmission.js';
 import { createDeclineEmailFromConfig } from './declineEmail.js';
 import { createJobCreateBackend } from './jobCreate.js';
+import { createTestimonialsBackend } from './testimonials.js';
 try {
   const config = loadConfig();
   warnIfOwnerNoticeUnavailable(config.ownerPortalOrigin);
@@ -30,8 +31,9 @@ try {
     );
   }
   const photos = createEstimatePhotosBackend(supabase, config.supabaseServiceRoleKey);
+  const serviceArea = createServiceAreaBackend(supabase);
   const server = createApp(config, createAuthBackend(config, supabase), contact, {
-    serviceArea: createServiceAreaBackend(supabase),
+    serviceArea,
     photos,
     inquiries: createInquiryBackend(supabase),
     acceptInquiry: createAcceptInquiryBackend(supabase),
@@ -45,6 +47,7 @@ try {
     declineEmail: createDeclineEmailFromConfig(config),
     staff: createStaffBackend(supabase),
     jobCreate: createJobCreateBackend(supabase),
+    testimonials: createTestimonialsBackend(supabase),
     jobs: createJobBackend(supabase),
   }).listen(config.port, '0.0.0.0', () => {
     console.log(`API listening on port ${config.port}`);

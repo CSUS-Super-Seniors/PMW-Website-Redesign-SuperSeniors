@@ -19,6 +19,9 @@ import {
   todayInBusinessZone,
   isBeforeToday,
   JOB_START_DATE_PAST_MESSAGE,
+  mapTestimonialErrors,
+  testimonialSubmissionSchema,
+  TESTIMONIAL_HONEYPOT_FIELD,
 } from '@pmw/validation';
 import type { ContactBackend, SavedContactMessage } from './contact.js';
 import type { Config } from './config.js';
@@ -40,6 +43,7 @@ import { notifyCustomerOfDecline, type DeclineEmailSender } from './declineEmail
 import { rejectHoneypot } from './lib/honeypot.js';
 import { createRateLimiter } from './lib/rateLimit.js';
 import type { JobCreateBackend } from './jobCreate.js';
+import type { TestimonialsBackend } from './testimonials.js';
 
 /** Where the final estimate request submits. */
 export const ESTIMATE_SUBMIT_PATH = '/api/estimates';
@@ -54,6 +58,7 @@ export interface AppOptions {
   inquiries?: InquiryBackend;
   /** Reads the owner's staff accounts list (SSPMW-121). */
   staff?: StaffBackend;
+  testimonials?: TestimonialsBackend;
   /** Accepts an estimate request and turns it into a job (SSPMW-156). */
   acceptInquiry?: AcceptInquiryBackend;
   /** Creates a job by hand (SSPMW-311, SSPMW-320). */
@@ -106,6 +111,7 @@ export function createApp(
     jobCreate,
     declineEmail,
     staff,
+    testimonials,
     createCustomer: createCustomerBackend,
     jobs,
   }: AppOptions = {},
@@ -219,8 +225,28 @@ export function createApp(
       res.json({ valid: true });
     },
   );
-  // Step 1 asks this before the customer can continue. It only answers yes or no,
-  // so the city list itself is never sent to the browser.
+  // Public display endpoint; unlike the estimate check it intentionally lists cities.
+  app.get(
+    '/api/service-cities',
+    createRateLimiter({
+      max: 60,
+      windowMs: 60_000,
+      maxVisitors: 10_000,
+      message: 'Too many city list requests. Please wait a minute and retry.',
+    }),
+    async (_req, res) => {
+      res.set('Cache-Control', 'no-store');
+      try {
+        if (!serviceArea) throw new Error('Missing service area backend');
+        res.json({ cities: await serviceArea.listActiveCities() });
+      } catch {
+        res
+          .status(503)
+          .json({ error: 'We could not load the cities we serve. Please try again or call us.' });
+      }
+    },
+  );
+  // Step 1 still answers only yes/no; its response never includes the city list.
   app.post(
     '/api/estimates/service-area',
     // Generous for a customer who corrects their city, but each check reads the database.
@@ -287,6 +313,60 @@ export function createApp(
         console.error('Contact notification failed', { contactMessageId: saved.id });
       }
       res.status(201).json({ success: true });
+    },
+  );
+  app.get(
+    '/api/public/testimonials',
+    createRateLimiter({
+      max: 60,
+      windowMs: 60_000,
+      message: 'Too many testimonial requests. Please wait a minute and try again.',
+    }),
+    async (_req, res) => {
+      res.set('Cache-Control', 'no-store');
+      if (!testimonials) {
+        res.status(503).json({ error: 'Testimonials are temporarily unavailable.' });
+        return;
+      }
+      try {
+        res.json({ testimonials: await testimonials.listApproved() });
+      } catch {
+        res.status(503).json({ error: 'Testimonials are temporarily unavailable.' });
+      }
+    },
+  );
+  app.post(
+    '/api/public/testimonials',
+    createRateLimiter({
+      max: 5,
+      windowMs: 60_000,
+      message: 'Too many submissions. Please wait a minute and try again.',
+    }),
+    (_req, res, next) => {
+      res.set('Cache-Control', 'no-store');
+      next();
+    },
+    express.json({ limit: '16kb', strict: false }),
+    rejectHoneypot(TESTIMONIAL_HONEYPOT_FIELD, 'Testimonial submission'),
+    async (req, res) => {
+      const result = testimonialSubmissionSchema.safeParse(req.body);
+      if (!result.success) {
+        res.status(400).json({
+          error: 'Please check the testimonial form.',
+          ...mapTestimonialErrors(result.error),
+        });
+        return;
+      }
+      if (!testimonials) {
+        res.status(503).json({ error: 'Testimonials are temporarily unavailable.' });
+        return;
+      }
+      try {
+        await testimonials.submit(result.data);
+        res.status(201).json({ success: true });
+      } catch {
+        res.status(503).json({ error: 'Your testimonial could not be saved. Please try again.' });
+      }
     },
   );
   app.use(express.json({ limit: '1mb' }));
