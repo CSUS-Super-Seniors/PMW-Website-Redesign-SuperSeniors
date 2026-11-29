@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { recentGallerySchema, type RecentGallery } from '@pmw/validation';
+import { HOME_RECENT_WORK_LIMIT, recentGallerySchema, type RecentGallery } from '@pmw/validation';
+import { createServiceAreaBackend } from './serviceArea.js';
 
 export interface PublicHomeBackend {
   listServiceCities(): Promise<string[]>;
@@ -13,6 +14,7 @@ const PUBLIC_PHOTO_PATH =
 export function createPublicHomeBackend(
   client: Pick<SupabaseClient, 'from' | 'rpc' | 'storage'>,
 ): PublicHomeBackend {
+  const serviceArea = createServiceAreaBackend(client);
   function publicUrl(path: unknown): string | null {
     if (path === null) return null;
     if (typeof path !== 'string' || !PUBLIC_PHOTO_PATH.test(path)) {
@@ -23,16 +25,12 @@ export function createPublicHomeBackend(
 
   return {
     async listServiceCities() {
-      const { data, error } = await client
-        .from('service_cities')
-        .select('name')
-        .eq('is_active', true)
-        .order('name');
-      if (error || !Array.isArray(data)) throw new Error('Service cities could not be loaded.');
-      return data.map((row: { name: string }) => row.name);
+      return (await serviceArea.listActiveCities()).map(({ name }) => name);
     },
     async recentWork() {
-      const { data, error } = await client.rpc('recent_gallery_work');
+      const { data, error } = await client.rpc('recent_gallery_work', {
+        p_limit: HOME_RECENT_WORK_LIMIT,
+      });
       if (error || !Array.isArray(data)) throw new Error('Recent work could not be loaded.');
       // The RPC returns one row per job, already ordered and limited. Project fields
       // explicitly so even unexpected database fields cannot reach a public response.
@@ -41,6 +39,7 @@ export function createPublicHomeBackend(
           id: row.id,
           beforeUrl: publicUrl(row.before_path),
           afterUrl: publicUrl(row.after_path),
+          caption: row.caption ?? null,
         })),
       }).items;
     },

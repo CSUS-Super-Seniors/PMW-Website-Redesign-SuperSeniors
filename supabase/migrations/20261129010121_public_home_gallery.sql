@@ -3,6 +3,10 @@
 alter table public.job_media
   add column gallery_storage_path text,
   add column gallery_published_at timestamptz,
+  add column gallery_caption text,
+  add constraint job_media_gallery_caption_check check (
+    gallery_caption is null or char_length(btrim(gallery_caption)) between 1 and 200
+  ),
   add constraint job_media_gallery_path_check check (
     gallery_storage_path is null
     or gallery_storage_path ~ (
@@ -14,6 +18,14 @@ alter table public.job_media
 
 comment on column public.job_media.gallery_storage_path is
   'Public gallery bucket key: media/<media UUID>.<extension>. Set only after the public copy succeeds. Private storage_path remains unchanged.';
+
+comment on column public.job_media.gallery_caption is
+  'Owner-approved public furniture/work description, up to 200 characters. Never copy private job notes, customer names, street addresses or job numbers.';
+
+-- The older gallery policy still permits published rows through the REST API.
+-- Close its private-original column grant as well as keeping it out of Home's RPC.
+-- Public Gallery (SSPMW-204) must use public-copy metadata through a server endpoint.
+revoke select (storage_path) on public.job_media from anon;
 
 -- Re-publishing an item makes it recent again. Ordinary edits do not change its date.
 create function private.stamp_gallery_publication()
@@ -43,34 +55,43 @@ before insert or update on public.job_media
 for each row execute function private.stamp_gallery_publication();
 
 -- Legacy flags without a public copy stay hidden. I4 can supply a path later.
--- Anonymous table grants are deliberately unchanged: job_id and the new metadata
--- remain server-only. The server groups by job without returning that identifier.
-create function public.recent_gallery_work()
-returns table (id uuid, before_path text, after_path text)
+-- job_id and the new metadata remain server-only. The server groups by job without
+-- returning that identifier. Its shared HOME_RECENT_WORK_LIMIT supplies p_limit.
+create function public.recent_gallery_work(p_limit integer)
+returns table (id uuid, before_path text, after_path text, caption text)
 language sql
 stable
 security invoker
 set search_path = ''
 as $$
+  with published_photos as (
+    select distinct on (m.job_id, m.stage)
+      m.id, m.job_id, m.stage, m.gallery_storage_path, m.gallery_published_at,
+      nullif(btrim(m.gallery_caption), '') as public_caption
+    from public.job_media m
+    where m.in_gallery
+      and m.kind = 'photo'
+      and m.gallery_storage_path is not null
+      and m.gallery_published_at is not null
+    order by m.job_id, m.stage, m.gallery_published_at desc, m.id desc
+  )
   select
     (array_agg(m.id order by m.gallery_published_at desc, m.id desc))[1],
     (array_agg(m.gallery_storage_path order by m.gallery_published_at desc, m.id desc)
       filter (where m.stage = 'before'))[1],
     (array_agg(m.gallery_storage_path order by m.gallery_published_at desc, m.id desc)
-      filter (where m.stage = 'after'))[1]
-  from public.job_media m
-  where m.in_gallery
-    and m.kind = 'photo'
-    and m.gallery_storage_path is not null
-    and m.gallery_published_at is not null
+      filter (where m.stage = 'after'))[1],
+    (array_agg(m.public_caption order by m.gallery_published_at desc, m.id desc)
+      filter (where m.public_caption is not null))[1]
+  from published_photos m
   group by m.job_id
   order by max(m.gallery_published_at) desc,
     (array_agg(m.id order by m.gallery_published_at desc, m.id desc))[1] desc
-  limit 3;
+  limit greatest(p_limit, 0);
 $$;
 
-revoke all on function public.recent_gallery_work() from public, anon, authenticated;
-grant execute on function public.recent_gallery_work() to service_role;
+revoke all on function public.recent_gallery_work(integer) from public, anon, authenticated;
+grant execute on function public.recent_gallery_work(integer) to service_role;
 
 create index job_media_gallery_publication_idx
   on public.job_media (gallery_published_at desc, id desc)

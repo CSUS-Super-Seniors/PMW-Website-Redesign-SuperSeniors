@@ -35,14 +35,14 @@ function WorkPhoto({ url, stage }: { url: string | null; stage: 'Before' | 'Afte
 
 function WorkPair({ item }: { item: RecentGalleryItem }) {
   return (
-    <li>
+    <li className="min-w-0 [overflow-wrap:anywhere]">
       <figure>
         <div className="grid grid-cols-2 gap-3">
           <WorkPhoto url={item.beforeUrl} stage="Before" />
           <WorkPhoto url={item.afterUrl} stage="After" />
         </div>
         <figcaption className="type-body mt-3 text-neutral-800">
-          Furniture repaired and restored
+          {item.caption ?? 'Furniture repaired and restored'}
         </figcaption>
       </figure>
     </li>

@@ -1,4 +1,17 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+
+async function capture(page: Page, testInfo: TestInfo, name: string) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    window.scrollTo(0, 0);
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  const path = testInfo.outputPath(name + '.png');
+  await page.screenshot({ path, fullPage: true, animations: 'disabled' });
+  await testInfo.attach(name, { path, contentType: 'image/png' });
+}
 
 for (const viewport of [
   { width: 1440, height: 1000 },
@@ -7,6 +20,11 @@ for (const viewport of [
 ]) {
   test(`Home content and actions work at ${viewport.width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
+    const captions = [
+      'Oak dining table, refinished',
+      'Rocking chair, repaired and restored',
+      'Antique dresser, restored',
+    ];
     await page.route('**/api/public/service-cities', (route) =>
       route.fulfill({
         json: {
@@ -15,8 +33,8 @@ for (const viewport of [
             'Fair Oaks',
             'Citrus Heights',
             'Orangevale',
-            'Sacramento',
             'Rancho Cordova',
+            'Sacramento',
           ],
         },
       }),
@@ -28,6 +46,7 @@ for (const viewport of [
             id: `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`,
             beforeUrl: `https://images.example.test/before-${number}.svg`,
             afterUrl: `https://images.example.test/after-${number}.svg`,
+            caption: captions[number - 1],
           })),
         },
       }),
@@ -46,6 +65,12 @@ for (const viewport of [
     await expect(
       page.getByRole('list', { name: 'Recent before and after work' }).getByRole('img'),
     ).toHaveCount(6);
+    for (const caption of captions)
+      await expect(page.getByText(caption, { exact: true })).toBeVisible();
+    await expect(page.getByText('Furniture repair and refinishing in Carmichael')).toBeVisible();
+    await expect(
+      page.getByText('Photo: refinished oak dining table', { exact: true }),
+    ).toBeVisible();
     await expect(page.getByText(/We come to your home in Carmichael/)).toBeVisible();
     await expect(
       page.getByRole('main').getByRole('link', { name: 'Call (916) 643-5686' }),
@@ -54,38 +79,45 @@ for (const viewport of [
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: testInfo.outputPath(`home-${viewport.width}.png`),
-      fullPage: true,
-    });
+    await capture(page, testInfo, `home-${viewport.width}`);
     await page.getByRole('main').getByRole('link', { name: 'Request an estimate' }).click();
     await expect(page).toHaveURL('/estimate');
     await expect(page.getByLabel('Service address')).toBeVisible();
   });
 }
 
-test('Home handles an empty gallery and retries unavailable cities using the keyboard', async ({
-  page,
-}) => {
-  await page.route('**/api/public/gallery/recent', (route) =>
-    route.fulfill({ json: { items: [] } }),
-  );
-  let failing = true;
-  await page.route('**/api/public/service-cities', (route) =>
-    route.fulfill(
-      failing
-        ? { status: 503, json: { error: 'Unavailable' } }
-        : { json: { cities: ['Carmichael'] } },
-    ),
-  );
-  await page.goto('/');
-  await expect(page.getByText('More before and after photos coming soon')).toBeVisible();
-  const retry = page.getByRole('button', { name: 'Try cities again' });
-  await retry.focus();
-  failing = false;
-  await page.keyboard.press('Enter');
-  await expect(page.getByText(/We come to your home in Carmichael\./)).toBeVisible();
-  await page.getByRole('link', { name: 'See all services' }).click();
-  await expect(page).toHaveURL('/services');
-});
+for (const width of [1440, 390]) {
+  test(`Home retries failed sections independently at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1000 });
+    let galleryFails = true;
+    let citiesFail = true;
+    await page.route('**/api/public/gallery/recent', (route) =>
+      route.fulfill(
+        galleryFails ? { status: 503, json: { error: 'Unavailable' } } : { json: { items: [] } },
+      ),
+    );
+    await page.route('**/api/public/service-cities', (route) =>
+      route.fulfill(
+        citiesFail
+          ? { status: 429, json: { error: 'Too many requests' } }
+          : { json: { cities: ['Carmichael'] } },
+      ),
+    );
+    await page.goto('/');
+    await expect(page.getByText('We could not load our recent work right now.')).toBeVisible();
+    await expect(page.getByText('We could not load the cities we serve right now.')).toBeVisible();
+    await capture(page, testInfo, `home-errors-${width}`);
+    await page.getByRole('button', { name: 'Try recent work again' }).focus();
+    galleryFails = false;
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('More before and after photos coming soon')).toBeVisible();
+    await expect(page.getByText('We could not load the cities we serve right now.')).toBeVisible();
+    await page.getByRole('button', { name: 'Try cities again' }).focus();
+    citiesFail = false;
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/We come to your home in Carmichael\./)).toBeVisible();
+    await capture(page, testInfo, `home-empty-${width}`);
+    await page.getByRole('link', { name: 'See all services' }).click();
+    await expect(page).toHaveURL('/services');
+  });
+}

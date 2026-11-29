@@ -17,6 +17,7 @@ export const recentGallerySchema = z.object({
         id: z.uuid(),
         beforeUrl: publicImageUrl.nullable(),
         afterUrl: publicImageUrl.nullable(),
+        caption: z.string().trim().min(1).max(200).nullable().default(null),
       }),
     )
     .max(HOME_RECENT_WORK_LIMIT),

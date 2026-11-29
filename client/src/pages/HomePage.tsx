@@ -22,7 +22,7 @@ export default function HomePage({
       >
         <div className="flex min-w-0 flex-col items-start gap-5 rounded-2xl bg-white p-6 xl:p-10">
           <p className="type-overline text-walnut">
-            Furniture repair and restoration in Carmichael
+            Furniture repair and refinishing in Carmichael
           </p>
           <h1 id="home-title" className="type-h2 xl:type-h1">
             Furniture repair that comes to you
@@ -48,11 +48,11 @@ export default function HomePage({
         </div>
         <div
           role="img"
-          aria-label="Photo placeholder: refurbished oak dining table"
+          aria-label="Photo placeholder: refinished oak dining table"
           className="flex aspect-square min-w-0 items-center justify-center rounded-2xl bg-neutral-100 p-8 text-center xl:aspect-6/5"
         >
           <span aria-hidden="true" className="type-body text-neutral-600">
-            Photo: refurbished oak dining table
+            Photo: refinished oak dining table
           </span>
         </div>
       </section>

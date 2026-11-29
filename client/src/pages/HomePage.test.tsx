@@ -104,6 +104,7 @@ describe('Home (SSPMW-225)', () => {
         id,
         beforeUrl,
         afterUrl,
+        caption: 'Oak dining table, refinished',
         customer_name: 'Private Customer',
         address: '123 Main St',
         job_number: 'J-1001',
@@ -111,6 +112,8 @@ describe('Home (SSPMW-225)', () => {
     ]);
     const { container } = renderHome();
     const list = await screen.findByRole('list', { name: 'Recent before and after work' });
+    expect(within(list).getByText('Oak dining table, refinished')).toBeVisible();
+    expect(within(list).queryByText('Furniture repaired and restored')).not.toBeInTheDocument();
     expect(within(list).getByRole('img', { name: 'Furniture before repair' })).toHaveAttribute(
       'src',
       beforeUrl,
@@ -125,6 +128,7 @@ describe('Home (SSPMW-225)', () => {
     mockContent([], [{ id, beforeUrl: null, afterUrl }]);
     renderHome();
     expect(await screen.findByText('Photo not published')).toBeVisible();
+    expect(screen.getByText('Furniture repaired and restored')).toBeVisible();
     expect(screen.queryByRole('img', { name: 'Furniture before repair' })).not.toBeInTheDocument();
     expect(
       await screen.findByText('Please call us to check whether we serve your city.'),

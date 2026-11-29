@@ -95,18 +95,24 @@ Home uses the public layout and the same service content as Services
 brand photos arrive. Recent work never substitutes sample photos for published work.
 
 - Public `GET /api/public/service-cities` returns `{ cities: string[] }`, using only
-  active `service_cities` rows, alphabetically ordered. It can also be reused by the
-  Service Area page (SSPMW-234).
-- Public `GET /api/public/gallery/recent` returns `{ items: [{ id, beforeUrl, afterUrl }] }`.
+  active `service_cities` rows, using the same database-owned display order, validation
+  and deduplication as the Service Area page (SSPMW-234).
+- Public `GET /api/public/gallery/recent` returns `{ items: [{ id, beforeUrl, afterUrl, caption }] }`.
   It shows up to three jobs with published photos, newest publication first, choosing
   the latest published photo for each stage. Either URL can be null when only one stage
   is published. The opaque `id` is a media UUID, never a job identifier.
+  The server passes `HOME_RECENT_WORK_LIMIT` into the RPC's `p_limit` parameter;
+  SQL does not maintain a separate copy of that limit.
 - Both reads use `Cache-Control: no-store` and query on each page visit or retry. A new
   city, gallery publication or removal is reflected on the next fetch. They return 503
   on backend failure; an empty successful response has its own state. Each Home section
   loads and retries independently, and the estimate and call links remain usable.
+- Each route allows 60 requests per visitor per minute using the existing bounded,
+  proxy-aware rate limiter. The counters are separate per route and server instance.
+  Over-limit requests return 429, `Retry-After`, and `Cache-Control: no-store` without
+  querying the database.
 - The Express and Vercel entry points both install these readers. Apply migration
-  `20261124000000_public_home_gallery.sql` with the normal migration workflow before
+  `20261129010121_public_home_gallery.sql` with the normal migration workflow before
   using the gallery endpoint. This does not publish existing private files.
 
 ### Gallery publishing handoff (SSPMW-264 / SSPMW-204)
@@ -122,6 +128,26 @@ re-publishing an old upload makes it recent again. Removing an item sets `in_gal
 to false and the publishing flow removes its public copy. Home stops returning it on
 the next fetch, including when only one half of a pair remains published. Do not
 change `storage_path` to point to the public copy.
+
+The migration also revokes anonymous SELECT access to `job_media.storage_path`.
+The older published-row policy alone did not hide that column from direct REST
+queries. Other public column grants remain intact. The Gallery story (SSPMW-204)
+is still To Do and specifies public gallery copies; its implementation must not
+depend on reading private originals through the anonymous client.
+
+### Public captions and Figma copy
+
+Use `job_media.gallery_caption` for a short, owner-approved public description such as
+"Oak dining table, refinished". Publishing (SSPMW-264) must review this text alongside
+the public copy; it must contain no customer names, street addresses or job numbers.
+The optional caption is limited to 200 characters. Never populate it automatically
+from private job items, notes or filenames.
+
+Home uses the caption attached to the newest selected photo that has one. Legacy
+published photos without a caption keep the neutral "Furniture repaired and restored"
+fallback. The specific Figma captions are screenshot fixtures, not descriptions
+hard-coded against arbitrary real jobs. The hero label and photo-placeholder text
+also follow the supplied Figma Home frame.
 
 The server-only `recent_gallery_work()` RPC groups photos by job internally. It never
 returns customer data, job identifiers, private paths or filenames. Anonymous and
@@ -162,7 +188,7 @@ customer also can't continue and is asked to try again.
 
 - Public `POST /api/estimates/service-area` takes `{ "city": "Carmichael" }` and returns
   `{ "inServiceArea": true | false }`. It answers yes or no rather than sending the list (the
-  active cities aren't secret; the Service Area page will show them). Bad input returns 400, an
+  active cities aren't secret; the Service Area page shows them). Bad input returns 400, an
   unreadable city list returns 503, and too many checks return 429 (see spam protection below).
 - The submit route runs `requireServiceArea` (see spam protection below). It checks only the
   city: a missing or invalid city gets 400 with `fieldErrors.city`, and an outside-area city gets
@@ -172,6 +198,60 @@ customer also can't continue and is asked to try again.
 - The city list is data, not code: add, rename or turn off a city in `service_cities` (Supabase
   Table Editor or SQL) and the next check uses it. `supabase/seed.sql` adds placeholder cities
   for local, dev and staging. Production cities come from the client's Q7 answer.
+
+## Public Service Area (SSPMW-234/240/243)
+
+`GET /api/service-cities` is public and returns `{ "cities": [{ "name": "…" }] }`.
+Only active `service_cities` rows are included, ordered by `display_order ASC NULLS LAST`,
+then name. Unranked active rows are not dropped. Empty data returns 200 with an empty
+array; unavailable data returns a safe 503 error, never fallback cities.
+Accepted display names are trimmed and deduplicated with the same city normalization
+used for eligibility, after database-priority sorting, so the highest-priority row wins.
+The public list allows 60 requests per minute per visitor using the existing trusted-IP
+limiter with bounded visitor storage; excess requests return 429 with `Retry-After`
+before reading the database. Responses, including 429 errors, remain `no-store`.
+As with the existing limiter, counts are per running server instance; under storage
+pressure new visitors share bounded overflow buckets rather than growing memory.
+Responses use `Cache-Control: no-store`. Each page mount/retry reads fresh data;
+changes appear on refresh/remount without a rebuild. A page already showing a successful
+list does not subscribe to live database updates.
+Keyboard retry keeps focus in the cities region while loading, then focuses the list,
+empty message, or error result only if the visitor has not moved focus elsewhere.
+
+The estimate endpoint `POST /api/estimates/service-area` **still returns only**
+`{ "inServiceArea": boolean }`, never city names. Its normalization, rate limits,
+request validation and submit-time blocking remain unchanged. Invalid stored names
+are now skipped consistently by the shared active-row reader, with one sanitized,
+count-only warning per read that rejects rows. Both endpoints use that reader;
+the public list is not a separate eligibility configuration.
+Both routes use the single `ServiceAreaBackend` dependency.
+
+Estimate checks and the submit guard select only `name` and work before the ordering
+migration. Only the public list selects `display_order` and applies presentation
+ordering; until that column exists, the list returns a safe 503 without fallback data.
+Genuine names-only query failures still block estimate approval and submission.
+After integrating main, apply `supabase/migrations/20261126000000_service_city_display_order.sql`
+through the normal reviewed migration process, after main's migrations. Do not use
+`--include-all` to bypass migration ordering. It changes no existing city names,
+active flags or ordering values. **Final Q7 production cities are still unconfirmed. Preserve production rows.**
+The development seed provisionally orders Carmichael, Fair Oaks, Citrus Heights,
+Orangevale, Sacramento and Rancho Cordova. Rancho Cordova is provisional and becomes
+estimate-eligible wherever that development seed is applied. The seed preserves unrelated
+city rows. Never seed production. Carmichael is confirmed inside; Davis outside.
+
+The page uses a self-contained static draft Census regional SVG, not a runtime map
+provider. See `docs/service-area-map/README.md` for source, reuse terms, transformation,
+manual `node scripts/generate-service-area-map.mjs` reproduction, and required artwork
+review. No paid API, runtime map keys, external map scripts or new environment variables.
+The map is orientation only, not a boundary/radius or authoritative coverage list.
+Regression checks inspect rendered page content and the committed SVG for street-address
+content and require Carmichael as its only visible text label. These checks do not
+replace pending manual geographic/artwork approval.
+
+Browser coverage lives in `e2e/service-area.spec.ts` and captures desktop/phone screenshots
+in Playwright's test output. Run with `npm run test:e2e -- e2e/service-area.spec.ts` after
+the usual dependency/browser setup. Database seed tests require local Supabase with all
+migrations applied; no live database is needed for page/API unit tests.
 
 ## Estimate form spam protection (SSPMW-95)
 
@@ -216,11 +296,11 @@ Both server entry points provide service-area and photo backends through `create
 JPG/PNG originals up to 10 MiB (shown as 10 MB) compress to at most 1 MiB using the existing helper and upload to private `inquiry photos` storage on Next.
 Zero photos needs no file upload, but an existing session may need renewal. Back preserves state; refresh loses it.
 Failed uploads are retryable, successful uploads are reused, and removed photos are excluded.
-Step 3 shows the review/edit screen and opens confirmation. Sending remains unavailable;
-SSPMW-53 owns final confirmation/Thanks, and connecting review to the submission API remains pending.
-The SSPMW-70 backend now verifies uploads and saves the inquiry plus its retained photo
-links in one transaction. A photo conflict rolls the inquiry back; removed photos never
-appear in the saved set. The page currently stops at review and confirmation without submitting.
+Step 3 shows the review/edit screen and opens the integrated submission confirmation.
+After confirmation, the page posts the retained details, honeypot, photo session and uploaded
+photos to `POST /api/estimates`. The SSPMW-70 backend verifies uploads and saves the inquiry plus
+its retained photo links in one transaction. A photo conflict rolls the inquiry back; removed
+photos never appear in the saved set.
 
 `useEstimatePhotos().uploadPhotos()` returns `{ photoSession: { token, expiresAt } | null, photos: [{ id, storagePath, receipt }] }`.
 Final submission uses `prepareSubmission` to verify live capabilities and stored bytes,
@@ -235,9 +315,10 @@ which returns the original INQ number without creating rows or sending emails ag
 submissions always require live photo capabilities; expiration never authorizes a new write.
 Sessions last 24 hours; renewal preserves identity for seven days after expiry and reuploads retained files. After that, start a new request.
 Photo requests time out after 30 seconds. Owner-only `GET /api/inquiry-photos/:photoId/view-url` returns five-minute signed views; SSPMW-95 protects the submit route, and its file checks are connected to the photo backend.
-The page retains `{ details, spamCheck, photoSession, photos }` for the later review/submission flow.
-SSPMW-44 must send `spamCheck.pmw_extra` with the final request through `POST /api/estimates`.
-Both server entry points provide `estimateSubmit`; the database saves server-approved service-area membership.
+The page retains `{ details, spamCheck, photoSession, photos }` through review and submission.
+It sends `spamCheck.pmw_extra` with the final request; the server honeypot middleware consumes
+that field before applying the shared submission schema. Both server entry points provide
+`estimateSubmit`; the database saves server-approved service-area membership.
 
 - Preview: `/dev/estimate-photos` on Vite (development-only; Next uploads to the configured API/storage, but submits no inquiry).
 - Browser checks: `npx playwright test e2e/estimate-photos.spec.ts --project=chromium` (desktop/phone, real compression, mocked uploads).
@@ -271,7 +352,7 @@ overlapping cleanup runs, and reports failures through its Actions run status.
 The cleanup checks `inquiry_photos` before selecting expired objects for deletion;
 attached and still-claimable uploads are retained. No live cleanup is needed to test this change.
 
-### Estimate review and editing (SSPMW-44 / SSPMW-50)
+### Estimate review, submission and Thanks (SSPMW-44 / SSPMW-50 / SSPMW-53 / SSPMW-60)
 
 After optional photos finish uploading, Step 3 shows contact details (including text
 permission), service address/city, item, the readable problem option, description,
@@ -283,11 +364,12 @@ Edit buttons open the existing details/photo step and focus the selected section
 text permission, the hidden spam check and selected photos remain intact. Unchanged
 photos are not uploaded again; removing/replacing photos refreshes the photo handoff.
 
-**Submit request** opens the shared modal. Cancel, Escape and Close return to review
-with data kept. The dialog clearly states that nothing has been submitted and its
-final send button is disabled. SSPMW-53 can connect its confirmation/Thanks flow using
-the retained `EstimateRequestHandoff` shape `{ details, spamCheck, photoSession, photos }`.
-Opening confirmation does not mark the request submitted or disable the leave guard.
+**Submit request** opens the shared confirmation dialog. Cancel, Escape, Close and
+backdrop click dismiss it without sending; all entered details and selected photos remain.
+After confirmation, the button shows **Sending…** and duplicate requests and dismissal
+are prevented. HTTP and network errors appear in the dialog; the customer can retry the
+same payload, which reuses its submission ID. The page shows success only after a valid
+server response confirms `POST /api/estimates`.
 
 Scope and dependencies:
 
@@ -295,17 +377,26 @@ Scope and dependencies:
   dropdown and shared labels. Options are Google, Referral, Social media, Yelp and
   Other. Step 3 displays the selected label and supports editing it while retaining
   other fields/photos. Shared client/server validation rejects unsupported values.
-- SSPMW-70/PR #66 is not a dependency of SSPMW-44. This branch adds no final-save
-  API, email wiring, database migration, submission retry logic or Thanks screen.
-  Those acceptance checks belong to their owning stories.
-- Existing SSPMW-64 leave protection remains active across review, editing and the
-  confirmation preview. The future successful-submit flow must call `markSubmitted()`
-  only after the server confirms success.
+- On confirmed submission, Step 4 displays a personalized **Thanks, {first name}!**
+  message (or **Thanks!** when no first name is available). **Start another request**
+  clears form fields, honeypot, local photo selections/previews, photo session and
+  submission state. Previously uploaded but unattached photos follow the cleanup policy.
+  **Return home** navigates normally without the unfinished-request leave guard.
+- SSPMW-64 leave protection remains active through review, editing, confirmation and
+  failed submissions. The page calls `markSubmitted()` only after the server confirms
+  success, which disables the leave warning before the customer navigates.
 
-Unit tests cover the summary, edit/return, field/service-area errors, photo replacement,
-lead-source retention, and confirmation cancellation without submitting anything.
-Browser coverage: `e2e/estimate-photos.spec.ts`, `e2e/estimate-leave-guard.spec.ts`, and
-`e2e/estimate-review-confirmation.spec.ts`, with desktop/phone screenshots in `test-results/`.
+Relevant tests:
+
+```bash
+npm run test --workspace=client -- src/pages/EstimateRequestPage.test.tsx src/components/estimate/EstimateSubmission.test.tsx
+npx playwright test e2e/estimate-review-confirmation.spec.ts --project=chromium
+npx playwright test e2e/estimate-leave-guard.spec.ts --project=chromium
+```
+
+The unit and browser tests cover cancellation, pending dismissal, errors/retry, duplicate
+prevention, reset, and navigation after success. The Playwright specs exercise desktop and
+phone widths and save screenshots in `test-results/`.
 
 ### Lead source collection and handoff (SSPMW-92 / SSPMW-87)
 
@@ -333,11 +424,11 @@ form's `onContinue(details, spamCheck)` includes the selected value unchanged in
 `details`. The page retains it through the service-area check, photos, and Back
 navigation. The endpoint only validates; it does not save an inquiry.
 
-**Integration status:** Step 3 now displays the source label and preserves edits.
-SSPMW-44 carries `details.lead_source` into Step 3, displays the shared
-`leadSourceOptions` label, and tests retention when editing and navigating between steps.
-Connecting final submission to the API below remains pending. SSPMW-70 now revalidates the source
-and inserts it into `public.inquiries.lead_source`. Backend tests cover rejection of
+**Integration status:** Step 3 displays the source label and preserves edits.
+The estimate page carries `details.lead_source` into Step 3 and the final submission,
+displays the shared `leadSourceOptions` label, and tests retention when editing and
+navigating between steps. SSPMW-70 revalidates the source and inserts it into
+`public.inquiries.lead_source`. Backend tests cover rejection of
 tampered/missing sources; the database tests cover all five stored source values.
 SSPMW-92 remains pending review, integrated UI verification, or an approved scope change.
 
@@ -346,8 +437,8 @@ selection, missing-selection error, correction, checking/disabled state, server
 field error, network failure and retry, and successful validation with the source
 retained after going to photos and back. Check that an edited source survives
 another trip through photos and Back navigation. Continuing with zero photos opens
-review with "No photos selected." Submit opens confirmation without sending the
-request. Capture desktop and phone screenshots for the PR.
+review with "No photos selected." Submit, retry and confirm a successful request.
+Capture desktop and phone screenshots for the PR.
 
 ### Leaving an unfinished estimate (SSPMW-64 / SSPMW-69)
 
@@ -371,14 +462,14 @@ App route tree supports `useBlocker`. Tests mounting the estimate page must like
 use a data router, such as `createMemoryRouter`.
 
 `useEstimateLeaveGuard(hasData)` returns `{ blocker, markSubmitted, startNewRequest }`.
-SSPMW-53/70 must call `markSubmitted()` only after confirmed server submission,
-before navigating to Thanks. It permits immediate navigation and disables both
-warnings. A new request must clear the old draft/photos and call `startNewRequest()`
-if reusing the same mounted page. The current photo handoff is not submission and
-remains protected. The success/reset contract is covered in hook tests; wiring it
-into the real submission flow remains pending SSPMW-53/70.
+The estimate page calls `markSubmitted()` only after confirmed server submission,
+before navigating away from the personalized Thanks page. This permits immediate
+navigation and disables both warnings. Starting another request clears the old
+draft/photos and calls `startNewRequest()` on the mounted page. The photo handoff,
+review and failed submissions remain protected.
 
-Browser coverage: `npx playwright test e2e/estimate-leave-guard.spec.ts --project=chromium`.
+Browser coverage: `npx playwright test e2e/estimate-leave-guard.spec.ts --project=chromium`
+and `npx playwright test e2e/estimate-review-confirmation.spec.ts --project=chromium`.
 The spec captures desktop and phone versions of the dialog in `test-results/`.
 
 ## Final estimate submission (SSPMW-70 / SSPMW-75 / SSPMW-77 / SSPMW-80)
@@ -482,12 +573,12 @@ only their own test rows, and leave normal number-sequence gaps. A missing URL f
 explicit command; ordinary `npm test` skips this suite when no URL is provided. CI runs
 it after the existing RLS and seed checks.
 
-Manual acceptance still requires a test request on dev/staging: confirm one New inquiry,
+Manual backend acceptance still requires a test request on dev/staging: confirm one New inquiry,
 its source and photos through an owner signed view; verify both emails arrive. Repeat
 with Resend forced to fail and confirm 201 plus the saved inquiry and sanitized logs.
 Retry the original request and confirm the same INQ number with no duplicate inquiry or
-emails. The current `/estimate` page does not yet submit; SSPMW-44 owns the review screen
-and its success/error presentation, including desktop/phone screenshots.
+emails. The `/estimate` page now submits through the API and presents confirmation,
+error/retry and success states; verify these in the browser as part of UI acceptance.
 
 ### Customer receipt (SSPMW-197 / SSPMW-201)
 
@@ -635,9 +726,69 @@ Declined requests no longer appear in the estimate requests list (`GET /api/inqu
 total. There is no view of declined requests yet; a declined request can still be opened by its
 link.
 
+## Adding a customer (SSPMW-363)
+
+`/portal/customers/new` (owners only) adds a customer who called, texted or came from Yelp, Google
+or a referral. First and last name are required, plus a phone number or an email. The form and the
+server both check the details with `newCustomerSchema` in `shared/src/newCustomer.ts`, so a request
+that skips the browser check is refused the same way. There is no Social Security number field, and
+unknown fields are refused.
+
+`POST /api/customers` answers:
+
+- `201 { "customer": { "id", "firstName", "lastName" } }` when saved. The page goes back to the
+  customer list and shows a "was added" toast.
+- `400 { "error", "fieldErrors", "formErrors" }` for missing or invalid details.
+- `409 { "error", "field": "email" | "phone" }` when an active customer already has that email
+  or phone number. The page shows an "already exists" banner and marks the field.
+- `503` when the save fails. What the owner typed is kept so they can retry.
+
+The duplicate check is the same find-or-create Accept uses (`matchOrCreateCustomer`, SSPMW-385,
+see "Finding or creating a customer"): email ignoring case, then phone by its digits
+(`(916) 555-0142` matches `+1 916-555-0142`), skipping soft-deleted customers. The check and the
+save happen in one locked database call, so two saves of the same new person at the same moment
+leave one customer and the other gets the 409.
+
+Until the customer list (K1, SSPMW-338) is built, `/portal/customers` shows a short placeholder with
+an "Add customer" button, so owners can reach the form from the Customers menu.
+
 ## Database
 
 The schema lives in `supabase/migrations` and is only changed through migration files in a pull request, never by hand in the Supabase dashboard. The `db:migrate` and `db:reset` scripts only touch the local database (`--local`).
+
+### Applying migrations to shared Supabase
+
+Merging a PR or deploying the application to Vercel does not apply database migrations.
+The checked-in CI tests migrations on a local test database. One designated deployer
+with access to the intended hosted Supabase project applies approved migrations from
+the latest `main`, first to dev/staging and then to production through the team's
+release process. Only one person should deploy migrations to a project at a time.
+
+For the installed Supabase CLI, link to the intended project, inspect its migration
+history, preview the pending SQL files, then apply them:
+
+```bash
+npx supabase login
+npx supabase link --project-ref <target-project-ref>
+npx supabase migration list --linked
+npx supabase db push --linked --dry-run
+npx supabase db push --linked
+```
+
+New migration timestamps must be unique and later than the newest migration on
+`main` and the current branch. Recheck immediately before merge/deployment.
+Do not use `--include-all` to bypass ordering, or rename an already-applied shared
+migration. Never reset or seed production to apply a schema change.
+
+Recorded setup ownership: Daniel Kirby owns the development project/migration-workflow
+setup ([SSPMW-26](https://csus-super-seniors.atlassian.net/browse/SSPMW-26),
+[SSPMW-35](https://csus-super-seniors.atlassian.net/browse/SSPMW-35)); Devin Yohey owns
+staging Supabase and Vercel setup, including initial staging migrations
+([SSPMW-227](https://csus-super-seniors.atlassian.net/browse/SSPMW-227)).
+These tickets do not name an ongoing production migration operator, and the
+[production launch ticket SSPMW-365](https://csus-super-seniors.atlassian.net/browse/SSPMW-365)
+is currently unassigned. Confirm the designated deployer for each release with the
+environment owner.
 
 ### Local Supabase values for `server/.env`
 
@@ -778,6 +929,42 @@ In `client/.env`, set `VITE_CONTACT_FORM_STUB=success` or
 These development-only previews simulate the sending and result states without
 saving or emailing messages. Leave the value empty to use the API.
 Production builds always use the API, even if a stub is configured.
+
+## Testimonials preview
+
+For local screenshots, set `VITE_TESTIMONIALS_STUB=success` in
+`client/.env.development.local`, restart `npm run dev:client`, and open
+`/testimonials`. Three sample cards show five stars, four stars, and five outlined
+stars labeled "Not rated". Submitting the form simulates sending and success without calling the
+API or saving a database row. Use `failure` to preview a failed submission.
+
+Remove the value and restart Vite to use the real API again. Production builds
+always use the API and exclude these sample cards.
+Before running browser tests, stop any preview-enabled Vite server so Playwright
+can start its own server with the preview disabled.
+
+### Public testimonial protections
+
+- `GET /api/public/testimonials` returns at most the newest 50 approved records
+  with publish permission, ordered by submission time and ID. Older records are
+  retained in the database but are not returned by this endpoint. Pagination is
+  not implemented.
+- List reads allow 60 requests per visitor per minute; submissions retain their
+  separate limit of five per visitor per minute. Over-limit requests receive
+  HTTP 429, a friendly message, `Retry-After`, and `Cache-Control: no-store`,
+  without calling the testimonial database backend.
+- The form sends the off-screen `pmw_extra` honeypot. It is excluded from keyboard
+  and screen-reader navigation and marked `autocomplete="off"`. A filled trap gets the
+  normal-looking success reply, but nothing is saved. Empty or omitted traps
+  proceed to validation; the field is removed before validation and never saved.
+  Logs record only a generic dropped-submission message, without customer data.
+
+These protections reuse the estimate form's rate limiter and honeypot middleware.
+IPv4 addresses count individually; IPv6 visitors count by /64 network. Counters
+live in each server instance's memory, reset on restart, and are separate across
+instances. The existing `TRUST_PROXY_HOPS` setting must match the hosting proxy
+so requests are counted against the visitor's address. The honeypot catches bots
+that fill hidden fields; scripts that omit it still face the submission limit.
 
 ## Workflow
 
