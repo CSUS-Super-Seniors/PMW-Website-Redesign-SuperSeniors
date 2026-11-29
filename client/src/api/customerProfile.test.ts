@@ -55,6 +55,15 @@ test('access and service errors are classified without exposing the response bod
   }
 });
 
+test('uppercase UUID identity accepts lowercase returned UUID but rejects a different UUID', async () => {
+  globalThis.fetch = async () => Response.json(emptyProfile());
+  assert.equal((await fetchCustomerProfile('token', id.toUpperCase(), query)).status, 'ok');
+  assert.equal(
+    (await fetchCustomerProfile('token', '5eed0001-0000-4000-8000-000000000007', query)).status,
+    'error',
+  );
+});
+
 test('malformed, inconsistent and wrong-customer profiles fail validation', async () => {
   for (const corrupt of [
     (profile: CustomerProfile) => {

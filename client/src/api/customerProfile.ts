@@ -110,7 +110,7 @@ export async function fetchCustomerProfile(
     if (response.status === 404) return { status: 'not-found' };
     if (!response.ok) return { status: 'error' };
     const profile: unknown = await response.json();
-    return isProfile(profile) && profile.id === id
+    return isProfile(profile) && profile.id.toLowerCase() === id.toLowerCase()
       ? { status: 'ok', profile }
       : { status: 'error' };
   } catch {

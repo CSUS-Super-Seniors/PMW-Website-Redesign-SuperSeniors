@@ -1,9 +1,82 @@
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { createCustomerProfileBackend, parseCustomerProfileQuery } from '../src/customerProfile.js';
+import {
+  createCustomerProfileBackend,
+  logCustomerProfileFailure,
+  parseCustomerProfileQuery,
+} from '../src/customerProfile.js';
 import { CUSTOMER_ID, OTHER_CUSTOMER_ID, profileClient } from './support/profileClient.js';
 
 const firstPage = { jobPage: 1, notesPage: 1 };
+
+test('uppercase UUIDs identify the same customer', async () => {
+  const db = profileClient();
+  const profile = await createCustomerProfileBackend(db.client).getProfile(
+    CUSTOMER_ID.toUpperCase(),
+    firstPage,
+  );
+  assert.equal(profile?.id, CUSTOMER_ID);
+});
+
+test('rows and exact counts share a request; unsatisfiable and empty pages clamp', async () => {
+  const db = profileClient();
+  db.rangeErrors();
+  const backend = createCustomerProfileBackend(db.client);
+  const profile = await backend.getProfile(CUSTOMER_ID, { jobPage: 99, notesPage: 99 });
+  assert.equal(profile?.jobs.page, 1);
+  assert.equal(profile?.jobs.items.length, 1);
+  assert.equal(profile?.notes.total, 3);
+  const history = db.calls.filter(
+    (call) =>
+      call.method === 'select' &&
+      ['jobs', 'customer_notes'].includes(call.table) &&
+      call.args[0] !== 'completed_date',
+  );
+  assert.ok(history.length > 0);
+  for (const call of history) assert.deepEqual(call.args[1], { count: 'exact' });
+  const empty = await backend.getProfile(OTHER_CUSTOMER_ID, { jobPage: 99, notesPage: 99 });
+  assert.equal(empty?.jobs.page, 1);
+  assert.deepEqual(empty?.jobs.items, []);
+});
+
+test('deletion after lookup and dependent reads is caught by the final visibility recheck', async () => {
+  const db = profileClient();
+  let customerReads = 0;
+  db.beforeRead((table) => {
+    if (table === 'customers' && ++customerReads === 2)
+      db.rows.customers[0].deleted_at = '2026-11-28T00:00:00Z';
+  });
+  assert.equal(
+    await createCustomerProfileBackend(db.client).getProfile(CUSTOMER_ID, firstPage),
+    null,
+  );
+  assert.equal(customerReads, 2);
+});
+
+test('failure logs contain only a fixed stage and sanitized code, never raw errors', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    for (const code of ['42501', 'PGRST301', 'PRIVATE customer secret\n42501']) {
+      const db = profileClient();
+      db.failedTables.add('customers');
+      db.failureCode(code);
+      try {
+        await createCustomerProfileBackend(db.client).getProfile(CUSTOMER_ID, firstPage);
+      } catch (error) {
+        logCustomerProfileFailure(error);
+      }
+    }
+    logCustomerProfileFailure(new Error('PRIVATE raw credentials'));
+    assert.deepEqual(log.mock.calls, [
+      ['Customer profile read failed', { stage: 'customer', code: '42501' }],
+      ['Customer profile read failed', { stage: 'customer', code: 'PGRST301' }],
+      ['Customer profile read failed', { stage: 'customer', code: 'UNKNOWN' }],
+      ['Customer profile read failed', { stage: 'request', code: 'UNKNOWN' }],
+    ]);
+  } finally {
+    log.mockRestore();
+  }
+});
 
 test('profile paging defaults and validation', () => {
   assert.deepEqual(parseCustomerProfileQuery({}), firstPage);

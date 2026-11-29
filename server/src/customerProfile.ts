@@ -13,6 +13,33 @@ export interface CustomerProfileBackend {
   getProfile(id: string, query: CustomerProfileQuery): Promise<CustomerProfile | null>;
 }
 
+type ProfileStage = 'customer' | 'notes' | 'jobs' | 'repeat' | 'last-visit' | 'visibility';
+
+class ProfileReadError extends Error {
+  constructor(
+    readonly stage: ProfileStage,
+    readonly code: string,
+  ) {
+    super('Customer profile read failed');
+  }
+}
+
+function fail(stage: ProfileStage, error: { code?: string } | null): never {
+  const code = error?.code;
+  throw new ProfileReadError(
+    stage,
+    code && /^(?:[0-9A-Z]{5}|PGRST\d{3})$/.test(code) ? code : 'UNKNOWN',
+  );
+}
+
+/** Never pass raw errors, customer identifiers, query text or credentials to logs. */
+export function logCustomerProfileFailure(error: unknown): void {
+  console.error('Customer profile read failed', {
+    stage: error instanceof ProfileReadError ? error.stage : 'request',
+    code: error instanceof ProfileReadError ? error.code : 'UNKNOWN',
+  });
+}
+
 export function parseCustomerProfileQuery(
   query: Record<string, unknown>,
 ): CustomerProfileQuery | null {
@@ -74,35 +101,36 @@ export function createCustomerProfileBackend(
     requestedPage: number,
     pageSize: number,
   ) {
-    const countResult = await client
-      .from(table)
-      .select('id', { count: 'exact', head: true })
-      .eq('customer_id', customerId);
-    if (countResult.error || countResult.count === null) throw new Error('Profile count failed');
-    const total = countResult.count;
-    const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
-    if (total === 0) return { items: [] as T[], total, page, pageSize };
-    const start = (page - 1) * pageSize;
-    const result = await client
-      .from(table)
-      .select(columns)
-      .eq('customer_id', customerId)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(start, start + pageSize - 1);
-    if (result.error || !result.data) throw new Error('Profile history failed');
-    return { items: result.data as unknown as T[], total, page, pageSize };
+    const stage = table === 'customer_notes' ? 'notes' : 'jobs';
+    const run = (page: number) =>
+      client
+        .from(table)
+        .select(columns, { count: 'exact' })
+        .eq('customer_id', customerId)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range((page - 1) * pageSize, page * pageSize - 1);
+    let result = await run(requestedPage);
+    if (result.error?.code === 'PGRST103') result = await run(1);
+    if (result.error || !result.data || result.count === null) fail(stage, result.error);
+    const page = Math.min(requestedPage, Math.max(1, Math.ceil(result.count / pageSize)));
+    if (page !== requestedPage) {
+      result = await run(page);
+      if (result.error || !result.data || result.count === null) fail(stage, result.error);
+    }
+    return { items: result.data as unknown as T[], total: result.count!, page, pageSize };
   }
 
   return {
     async getProfile(id, { jobPage, notesPage }) {
+      id = id.toLowerCase();
       const customerResult = await client
         .from('customers')
         .select(CUSTOMER_COLUMNS)
         .eq('id', id)
         .is('deleted_at', null)
         .maybeSingle();
-      if (customerResult.error) throw new Error('Customer lookup failed');
+      if (customerResult.error) fail('customer', customerResult.error);
       if (!customerResult.data) return null;
       const customer = customerResult.data as CustomerRow;
 
@@ -130,7 +158,8 @@ export function createCustomerProfileBackend(
         ),
         readPage<JobRow>('jobs', JOB_COLUMNS, id, jobPage, CUSTOMER_JOB_PAGE_SIZE),
       ]);
-      if (repeatResult.error || lastVisitResult.error) throw new Error('Profile stats failed');
+      if (repeatResult.error) fail('repeat', repeatResult.error);
+      if (lastVisitResult.error) fail('last-visit', lastVisitResult.error);
       // A concurrent soft deletion also disappears from K8's view. Never return
       // the contact fields from the earlier read in that case.
       if (!repeatResult.data) return null;
@@ -144,7 +173,7 @@ export function createCustomerProfileBackend(
         .eq('id', id)
         .is('deleted_at', null)
         .maybeSingle();
-      if (visible.error) throw new Error('Customer visibility check failed');
+      if (visible.error) fail('visibility', visible.error);
       if (!visible.data) return null;
 
       return {

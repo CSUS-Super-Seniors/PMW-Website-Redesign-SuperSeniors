@@ -79,6 +79,9 @@ export function profileClient(rows = profileSeedRows()) {
   const calls: { table: string; method: string; args: unknown[] }[] = [];
   const failedTables = new Set<string>();
   let repeatOverride: Row | undefined;
+  let beforeRead: ((table: string, columns: string) => void) | undefined;
+  let failureCode = '42501';
+  let rangeErrors = false;
   const from = (table: string) => {
     const filters: ((row: Row) => boolean)[] = [];
     const orders: { field: string; ascending: boolean }[] = [];
@@ -90,8 +93,13 @@ export function profileClient(rows = profileSeedRows()) {
     let single = false;
 
     function answer() {
+      beforeRead?.(table, columns);
       if (failedTables.has(table)) {
-        return { data: null, count: null, error: { message: 'Private database failure' } };
+        return {
+          data: null,
+          count: null,
+          error: { code: failureCode, message: 'Private database failure' },
+        };
       }
       const source =
         table === 'customer_repeat_status'
@@ -112,6 +120,8 @@ export function profileClient(rows = profileSeedRows()) {
           : rows[table];
       let selected = source.filter((row) => filters.every((filter) => filter(row)));
       const count = selected.length;
+      if (rangeErrors && start > 0 && start >= count)
+        return { data: null, count: null, error: { code: 'PGRST103', message: 'Invalid range' } };
       selected = [...selected]
         .sort((a, b) => {
           for (const order of orders) {
@@ -184,6 +194,15 @@ export function profileClient(rows = profileSeedRows()) {
     rows,
     calls,
     failedTables,
+    beforeRead: (callback: typeof beforeRead) => {
+      beforeRead = callback;
+    },
+    failureCode: (code: string) => {
+      failureCode = code;
+    },
+    rangeErrors: () => {
+      rangeErrors = true;
+    },
     overrideRepeat: (row: Row) => {
       repeatOverride = row;
     },

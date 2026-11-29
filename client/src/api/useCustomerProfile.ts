@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { CustomerProfileQuery } from '@pmw/validation';
+import { useEffect, useRef, useState } from 'react';
+import type { CustomerProfile, CustomerProfileQuery } from '@pmw/validation';
 import { useAuth } from '../auth/AuthContext';
 import { fetchCustomerProfile, type CustomerProfileResult } from './customerProfile';
 
@@ -7,30 +7,75 @@ export function useCustomerProfile(id: string, { jobPage, notesPage }: CustomerP
   const { session } = useAuth();
   const accessToken = session?.access_token;
   const userId = session?.user.id;
+  const tokenRef = useRef(accessToken);
+  const hasToken = Boolean(accessToken);
+  const customerId = id.toLowerCase();
+  const identity = JSON.stringify([userId, hasToken, customerId]);
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ key: string; value: CustomerProfileResult } | null>(null);
-  const key = JSON.stringify([userId, accessToken, id, jobPage, notesPage, attempt]);
+  const [result, setResult] = useState<{
+    identity: string;
+    key: string;
+    value: CustomerProfileResult;
+    profile?: CustomerProfile;
+  } | null>(null);
+  const key = JSON.stringify([identity, jobPage, notesPage, attempt]);
+  // Reset identity-bound state during render so switching away and back cannot
+  // resurrect a previous account/customer, even before either effect completes.
+  const [previousIdentity, setPreviousIdentity] = useState(identity);
+  if (previousIdentity !== identity) {
+    setPreviousIdentity(identity);
+    setResult(null);
+  }
 
   useEffect(() => {
-    if (!accessToken || !userId) return;
+    tokenRef.current = accessToken;
+  }, [accessToken]);
+
+  useEffect(() => {
+    const token = tokenRef.current;
+    if (!hasToken || !token || !userId) return;
     const controller = new AbortController();
     let cancelled = false;
-    fetchCustomerProfile(accessToken, id, { jobPage, notesPage }, controller.signal).then(
+    fetchCustomerProfile(token, customerId, { jobPage, notesPage }, controller.signal).then(
       (value) => {
-        if (!cancelled) setResult({ key, value });
+        if (!cancelled)
+          setResult((previous) => ({
+            identity,
+            key,
+            value,
+            profile:
+              value.status === 'ok'
+                ? value.profile
+                : value.status === 'error' && previous?.identity === identity
+                  ? previous.profile
+                  : undefined,
+          }));
       },
     );
     return () => {
       cancelled = true;
       controller.abort();
     };
-  }, [accessToken, userId, id, jobPage, notesPage, attempt, key]);
+  }, [hasToken, userId, customerId, identity, jobPage, notesPage, attempt, key]);
 
+  const current = result?.identity === identity ? result : null;
+  const pending = Boolean(hasToken && userId && current?.key !== key);
+  const cached = current?.profile;
   const state: CustomerProfileResult | { status: 'loading' } =
-    !accessToken || !userId
+    !hasToken || !userId
       ? { status: 'unauthenticated' }
-      : result?.key === key
-        ? result.value
-        : { status: 'loading' };
-  return { state, retry: () => setAttempt((value) => value + 1) };
+      : pending
+        ? cached
+          ? { status: 'ok', profile: cached }
+          : { status: 'loading' }
+        : current?.value.status === 'error' && cached
+          ? { status: 'ok', profile: cached }
+          : (current?.value ?? { status: 'loading' });
+  return {
+    state,
+    pending,
+    fresh: !pending && current?.value.status === 'ok',
+    pagingError: !pending && current?.value.status === 'error' && Boolean(cached),
+    retry: () => setAttempt((value) => value + 1),
+  };
 }

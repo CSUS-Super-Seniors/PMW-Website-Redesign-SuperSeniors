@@ -1036,7 +1036,7 @@ or soft-deleted customer IDs return 404; employees receive 403; missing sessions
 receive 401. Lookup failures return a generic 503, rather than a misleading empty
 profile. Successful profile responses use `Cache-Control: no-store`.
 
-Database prerequisite: apply
+Database prerequisite for environments that have not yet received it:
 `supabase/migrations/20261128120000_grant_service_role_customer_profile_select.sql`
 through the normal migration deployment process before using the profile endpoint.
 It explicitly grants `service_role` SELECT on `customers`, `customer_notes`, and
@@ -1048,7 +1048,10 @@ coverage is in `supabase/tests/customer_profile_service_role.test.sql`; run
 `npm run db:test` against local Supabase after applying migrations locally.
 
 The prerequisite grant migration and its pgTAP test landed separately in merged
-PR #86 and have been deployed to staging. This profile change adds no migration.
+PR #86; the migration has already been deployed to staging project
+`wqfctrxotdrugutcwlvv`. The pgTAP file is regression coverage, not a deployed
+migration. Do not redeploy the prerequisite as part of profile review fixes.
+This profile change adds no migration and does not change grants or RLS.
 Notes, last updated, and creation-date fallbacks parse timestamps as instants and
 display the viewer's local date. Job completed/scheduled dates and follow-up dates
 remain calendar-stable date-only values.
@@ -1081,20 +1084,31 @@ Design and integration notes:
   not completion of SSPMW-88. Confirm real destinations after H4 merges.
 - K1 is pending independently. Once it merges, verify list-to-profile navigation
   without replacing its list page or the existing Add customer route.
-- Seeded Margaret (`5eed0001-0000-4000-8000-000000000001`) currently has one
+- The repository's default seed for Margaret (`5eed0001-0000-4000-8000-000000000001`) has one
   in-progress job and three notes. Her statistics are therefore zero visits / New,
   despite the sample note describing three completed jobs. Stored jobs, rather
   than note text or mockup example counts, determine the statistics.
 
-Manual staging verification before the latest phone/date fixes covered a populated
+User-reported manual staging verification before the phone/date and review fixes covered a populated
 profile with two completed visits, one repeat visit, Repeat status, Nov 27 last
 visit, Dec 5 follow-up, two notes, and four jobs over two pages. Statistics stayed
 stable during pagination; empty and missing profiles were also verified, with no
 horizontal scrolling observed. Updated desktop/phone screenshots and a visual
-recheck after these fixes are still pending; no phone mockup was supplied. The
+recheck after these fixes are still pending; delayed-response automated tests do
+not replace browser scroll/layout verification. No phone mockup was supplied. The
 default seed description above is not a claim about the current staging fixture.
 
-Validation: run `npm run format`, `npm run lint`, `npm run format:check`,
+History paging retains the last successful profile only for the same authenticated
+user and customer. Token refresh for that user does not refetch. Paging controls
+remain mounted; busy sections announce loading, duplicate paging is blocked, and
+recoverable paging errors offer retry without removing the profile. A 401 clears
+the rejected session through the existing sign-out flow before login; 403 and 404
+replace retained data with their distinct states. Clamped page parameters are
+replaced only after a fresh success, without resetting scroll. Profile failure
+logs include only a fixed stage and sanitized database error code, never raw errors
+or customer fields. Rows and their exact counts are read together.
+
+Validation: format only changed files, then run `npm run lint`, `npm run format:check`,
 `npm run typecheck`, and `npm test`. Profile backend and route tests use the
 seeded customer / job / notes fixture, then exercise mixed job statuses, dates,
 owner-only access, deleted records and independent history pagination. The UI

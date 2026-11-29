@@ -38,6 +38,23 @@ test('owner route returns the seeded profile with server-computed statistics', a
   assert.equal(response.body.notes.total, 3);
 });
 
+test('route normalizes UUIDs and forwards both independent history pages', async () => {
+  const calls: unknown[] = [];
+  const app = createApp(config, auth(), undefined, {
+    customerProfile: {
+      getProfile: async (id, query) => {
+        calls.push([id, query]);
+        return null;
+      },
+    },
+  });
+  await request(app)
+    .get(`/api/customers/${CUSTOMER_ID.toUpperCase()}?jobPage=2&notesPage=2`)
+    .set('Authorization', 'Bearer valid')
+    .expect(404);
+  assert.deepEqual(calls, [[CUSTOMER_ID, { jobPage: 2, notesPage: 2 }]]);
+});
+
 test('employees, inactive owners and unauthenticated requests cannot read customer data', async () => {
   for (const [role, status, token, expected] of [
     ['employee', 'active', 'valid', 403],
@@ -83,6 +100,24 @@ test('invalid paging is refused before reading customer data', async () => {
       .expect(400);
   }
   assert.equal(db.calls.length, 0);
+});
+
+test('a customer deleted during the request returns 404 without earlier contact data', async () => {
+  const db = profileClient();
+  let reads = 0;
+  db.beforeRead((table) => {
+    if (table === 'customers' && ++reads === 2)
+      db.rows.customers[0].deleted_at = '2026-11-28T00:00:00Z';
+  });
+  const app = createApp(config, auth(), undefined, {
+    customerProfile: createCustomerProfileBackend(db.client),
+  });
+  const response = await request(app)
+    .get(`/api/customers/${CUSTOMER_ID}`)
+    .set('Authorization', 'Bearer valid')
+    .expect(404);
+  assert.deepEqual(response.body, { error: 'Customer not found.' });
+  assert.equal(reads, 2);
 });
 
 test('missing configuration and database failures return a generic service error', async () => {

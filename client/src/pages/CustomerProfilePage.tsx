@@ -1,9 +1,10 @@
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import {
   CUSTOMER_PROFILE_MAX_PAGE,
   type CustomerProfilePage as ProfilePage,
 } from '@pmw/validation';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useAuth } from '../auth/AuthContext';
 import { useCustomerProfile } from '../api/useCustomerProfile';
 import { Badge, Button, ErrorBanner } from '../components/ui';
 import { CUSTOMERS_PATH } from '../components/customers/customerRoutes';
@@ -35,38 +36,69 @@ function HistoryPages({
   label,
   noun,
   onPage,
+  pending,
 }: {
   result: ProfilePage<unknown>;
   label: string;
   noun: string;
   onPage: (page: number) => void;
+  pending: boolean;
 }) {
+  const navigation = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const button = trigger.current;
+    if (pending || !button) return;
+    if (
+      button.disabled &&
+      (document.activeElement === button || document.activeElement === document.body)
+    ) {
+      const available =
+        navigation.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
+      (available ?? navigation.current)?.focus({ preventScroll: true });
+    }
+    trigger.current = null;
+  }, [pending, result.page, result.total]);
   const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize));
   const first = result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
   const last = Math.min(result.page * result.pageSize, result.total);
   return (
     <div className="mt-4 space-y-3">
-      {lastPage > 1 && (
-        <nav aria-label={label} className="flex flex-wrap justify-end gap-3">
-          <Button
-            variant="outline"
-            disabled={result.page === 1}
-            onClick={() => onPage(result.page - 1)}
-          >
-            Previous
-          </Button>
-          <Button
-            variant="outline"
-            disabled={result.page === lastPage}
-            onClick={() => onPage(result.page + 1)}
-          >
-            Next
-          </Button>
-        </nav>
-      )}
+      <nav
+        ref={navigation}
+        tabIndex={-1}
+        aria-label={label}
+        className="flex flex-wrap justify-end gap-3"
+      >
+        <Button
+          variant="outline"
+          disabled={result.page === 1}
+          aria-disabled={pending || result.page === 1}
+          onClick={(event) => {
+            if (pending) return;
+            trigger.current = event.currentTarget;
+            onPage(result.page - 1);
+          }}
+        >
+          Previous
+        </Button>
+        <Button
+          variant="outline"
+          disabled={result.page === lastPage}
+          aria-disabled={pending || result.page === lastPage}
+          onClick={(event) => {
+            if (pending) return;
+            trigger.current = event.currentTarget;
+            onPage(result.page + 1);
+          }}
+        >
+          Next
+        </Button>
+      </nav>
       {result.total > 0 && (
         <p className="type-body-sm text-right text-neutral-600" aria-live="polite">
           Showing {first} to {last} of {result.total} {noun}
+          {result.total === 1 ? '' : 's'}
         </p>
       )}
     </div>
@@ -76,12 +108,63 @@ function HistoryPages({
 export default function CustomerProfilePage() {
   const { customerId = '' } = useParams();
   const [params, setParams] = useSearchParams();
-  const { state, retry } = useCustomerProfile(customerId, {
-    jobPage: readPage(params.get('jobPage')),
-    notesPage: readPage(params.get('notesPage')),
+  const jobPage = readPage(params.get('jobPage'));
+  const notesPage = readPage(params.get('notesPage'));
+  const { state, retry, pending, fresh, pagingError } = useCustomerProfile(customerId, {
+    jobPage,
+    notesPage,
   });
+  const pagingLock = useRef(false);
+  const notesSection = useRef<HTMLElement>(null);
+  const jobsSection = useRef<HTMLElement>(null);
+  const { signOut } = useAuth();
+  const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
+
+  useEffect(() => {
+    if (!pending) pagingLock.current = false;
+  }, [pending]);
+
+  useEffect(() => {
+    if (!fresh || state.status !== 'ok') return;
+    const next = new URLSearchParams(params);
+    for (const [key, page, requested] of [
+      ['jobPage', state.profile.jobs.page, jobPage],
+      ['notesPage', state.profile.notes.page, notesPage],
+    ] as const) {
+      if (page === requested) continue;
+      if (page === 1) next.delete(key);
+      else next.set(key, String(page));
+    }
+    if (next.toString() !== params.toString())
+      setParams(next, { replace: true, preventScrollReset: true });
+  }, [fresh, state, params, setParams, jobPage, notesPage]);
+
+  async function logInAgain() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError(false);
+    // Use AuthProvider's existing sign-out flow before entering StaffLoginRoute,
+    // which would otherwise redirect a rejected but still-present session back.
+    try {
+      const result = await signOut();
+      if (result === 'success') navigate(routes.staffLogin, { replace: true });
+      else {
+        setSignOutError(true);
+        setSigningOut(false);
+      }
+    } catch {
+      setSignOutError(true);
+      setSigningOut(false);
+    }
+  }
 
   function showPage(key: 'jobPage' | 'notesPage', page: number) {
+    if (pending || pagingLock.current) return;
+    pagingLock.current = true;
+    const section = key === 'jobPage' ? jobsSection.current : notesSection.current;
+    if (section) section.style.minHeight = `${section.getBoundingClientRect().height}px`;
     const next = new URLSearchParams(params);
     if (page === 1) next.delete(key);
     else next.set(key, String(page));
@@ -122,14 +205,15 @@ export default function CustomerProfilePage() {
               }
             />
             {state.status === 'unauthenticated' ? (
-              <Link to={routes.staffLogin} className={linkStyles}>
+              <Button variant="outline" disabled={signingOut} onClick={logInAgain}>
                 Log in again
-              </Link>
+              </Button>
             ) : (
               <Button variant="outline" onClick={retry}>
                 Try again
               </Button>
             )}
+            {signOutError && <p role="alert">We could not log you out. Please try again.</p>}
           </div>
         )}
       </main>
@@ -193,10 +277,22 @@ export default function CustomerProfilePage() {
             </dl>
           </section>
 
-          <section aria-labelledby="profile-notes" className={`${card} order-3`}>
+          <section
+            ref={notesSection}
+            aria-labelledby="profile-notes"
+            aria-busy={pending && notesPage !== profile.notes.page}
+            className={`${card} order-3`}
+          >
             <h2 id="profile-notes" className="type-label">
               Customer notes
             </h2>
+            {pending && notesPage !== profile.notes.page && <p role="status">Loading notes…</p>}
+            {pagingError && notesPage !== profile.notes.page && (
+              <div role="alert">
+                <p>We could not load these notes.</p>
+                <Button onClick={retry}>Retry notes</Button>
+              </div>
+            )}
             {profile.notes.total === 0 ? (
               <p className="type-body mt-4 text-neutral-600">No notes yet.</p>
             ) : (
@@ -216,7 +312,8 @@ export default function CustomerProfilePage() {
             <HistoryPages
               result={profile.notes}
               label="Customer notes pages"
-              noun="notes"
+              noun="note"
+              pending={pending}
               onPage={(page) => showPage('notesPage', page)}
             />
           </section>
@@ -251,7 +348,12 @@ export default function CustomerProfilePage() {
             </dl>
           </section>
 
-          <section aria-labelledby="profile-jobs" className={`${card} order-4`}>
+          <section
+            ref={jobsSection}
+            aria-labelledby="profile-jobs"
+            aria-busy={pending && jobPage !== profile.jobs.page}
+            className={`${card} order-4`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="profile-jobs" className="type-label">
                 Complete job history
@@ -260,6 +362,13 @@ export default function CustomerProfilePage() {
                 {profile.jobs.total} {profile.jobs.total === 1 ? 'job' : 'jobs'}
               </Badge>
             </div>
+            {pending && jobPage !== profile.jobs.page && <p role="status">Loading jobs…</p>}
+            {pagingError && jobPage !== profile.jobs.page && (
+              <div role="alert">
+                <p>We could not load these jobs.</p>
+                <Button onClick={retry}>Retry jobs</Button>
+              </div>
+            )}
             {profile.jobs.total === 0 ? (
               <p className="type-body mt-4 text-neutral-600">No jobs yet.</p>
             ) : (
@@ -290,7 +399,7 @@ export default function CustomerProfilePage() {
                         <Link
                           to={`/portal/jobs/${encodeURIComponent(job.id)}`}
                           className={linkStyles}
-                          aria-label={`Open ${job.jobNumber}: ${job.item}`}
+                          aria-label={`${job.jobType || job.item}: ${job.jobNumber}, ${job.item}`}
                         >
                           {job.jobType || job.item}
                         </Link>
@@ -314,7 +423,8 @@ export default function CustomerProfilePage() {
             <HistoryPages
               result={profile.jobs}
               label="Job history pages"
-              noun="jobs"
+              noun="job"
+              pending={pending}
               onPage={(page) => showPage('jobPage', page)}
             />
           </section>

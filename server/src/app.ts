@@ -30,7 +30,11 @@ import { requireOwner, requireStaff } from './auth.js';
 import type { StaffBackend } from './staff.js';
 import type { AcceptInquiryBackend } from './acceptInquiry.js';
 import type { CreateCustomerBackend } from './createCustomer.js';
-import { parseCustomerProfileQuery, type CustomerProfileBackend } from './customerProfile.js';
+import {
+  logCustomerProfileFailure,
+  parseCustomerProfileQuery,
+  type CustomerProfileBackend,
+} from './customerProfile.js';
 import {
   SERVICE_AREA_UNAVAILABLE_MESSAGE,
   requireServiceArea,
@@ -424,17 +428,19 @@ export function createApp(
       return;
     }
     if (!customerProfile) {
+      logCustomerProfileFailure(undefined);
       res.status(503).json({ error: 'Customer profiles are temporarily unavailable.' });
       return;
     }
     try {
-      const profile = await customerProfile.getProfile(id, query);
+      const profile = await customerProfile.getProfile(id.toLowerCase(), query);
       if (!profile) {
         res.status(404).json({ error: 'Customer not found.' });
         return;
       }
       res.json(profile);
-    } catch {
+    } catch (error) {
+      logCustomerProfileFailure(error);
       res.status(503).json({ error: 'Customer profiles are temporarily unavailable.' });
     }
   });
