@@ -110,6 +110,10 @@ export default function NewJobPage() {
         setFormErrors(result.formErrors);
         return;
       case 'conflict':
+        setFieldErrors((current) => ({
+          ...current,
+          start_date: `Job ${result.conflict.jobNumber} is already booked on this day.`,
+        }));
         setNotice({
           title: 'Time conflict with another job',
           message: conflictMessage(result.conflict),
@@ -258,7 +262,7 @@ export default function NewJobPage() {
             type="date"
             value={values.startDate}
             onChange={change('startDate', 'start_date')}
-            error={pastDate ? undefined : fieldErrors.start_date}
+            error={fieldErrors.start_date}
           />
 
           <Input
@@ -305,12 +309,6 @@ export default function NewJobPage() {
             />
           </div>
         </div>
-
-        {pastDate && (
-          <p className="type-body-sm text-error" role="alert">
-            {JOB_START_DATE_PAST_MESSAGE}
-          </p>
-        )}
 
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Link to={routes.portalSchedule} className={outlineLink}>

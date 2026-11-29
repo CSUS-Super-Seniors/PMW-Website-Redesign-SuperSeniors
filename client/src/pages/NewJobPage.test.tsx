@@ -152,6 +152,9 @@ describe('NewJobPage', () => {
 
     expect(await screen.findByText('Check the start date')).toBeInTheDocument();
     expect(screen.getByText('Start date cannot be in the past.')).toBeInTheDocument();
+    const startDate = screen.getByLabelText(/^Start date/);
+    expect(startDate).toBeInvalid();
+    expect(startDate).toHaveAccessibleDescription('Start date cannot be in the past.');
     expect(sentJobs(fakeFetch)).toHaveLength(0);
   });
 
@@ -210,6 +213,11 @@ describe('NewJobPage', () => {
     expect(screen.getByText(/Job J-1002 \(Robert Chen, Oak dining table\)/)).toBeInTheDocument();
     expect(screen.getByText(/Monday, October 12/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Item/)).toHaveValue('Dining chairs');
+    const startDate = screen.getByLabelText(/^Start date/);
+    expect(startDate).toBeInvalid();
+    expect(startDate).toHaveAccessibleDescription('Job J-1002 is already booked on this day.');
+    fireEvent.change(startDate, { target: { value: '2099-01-02' } });
+    expect(startDate).toBeValid();
   });
 
   it('shows the server field messages next to their fields', async () => {
