@@ -530,6 +530,18 @@ only their own test rows, and leave normal number-sequence gaps. A missing URL f
 explicit command; ordinary `npm test` skips this suite when no URL is provided. CI runs
 it after the existing RLS and seed checks.
 
+Staff-account database tests use isolated local Supabase Auth users to verify role changes,
+removal, session revocation and concurrent owner protections. Set
+`STAFF_MANAGEMENT_TEST_DATABASE_URL` to the local database URL, then run
+`npm run test:staff-management-db`:
+
+```sh
+STAFF_MANAGEMENT_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres npm run test:staff-management-db
+```
+
+Replace `54322` with the PostgreSQL port configured for your local Supabase instance if it
+differs. The test refuses hosted databases and cleans up only its own test accounts.
+
 Manual backend acceptance still requires a test request on dev/staging: confirm one New inquiry,
 its source and photos through an owner signed view; verify both emails arrive. Repeat
 with Resend forced to fail and confirm 201 plus the saved inquiry and sanitized logs.
