@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { routes } from '../../config/site';
 import { navItems } from '../../portal/navItems';
 import { ChevronRightIcon, LogoutIcon } from '../icons';
+import { ADD_CUSTOMER_PATH, CUSTOMERS_PATH } from '../customers/customerRoutes';
 
 export default function PortalTopBar({
   displayName,
@@ -13,9 +14,13 @@ export default function PortalTopBar({
 }) {
   const { pathname } = useLocation();
   // Pages under a section (an inquiry's detail page) keep the section's title.
-  const title =
+  const sectionTitle =
     navItems.find((item) => pathname === item.path || pathname.startsWith(`${item.path}/`))
       ?.label ?? '';
+  const title =
+    pathname.startsWith(`${CUSTOMERS_PATH}/`) && pathname !== ADD_CUSTOMER_PATH
+      ? 'Customer Profile'
+      : sectionTitle;
   const [menuOpen, setMenuOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);

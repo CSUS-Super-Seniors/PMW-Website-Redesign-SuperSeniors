@@ -8,6 +8,7 @@ import AddCustomerPage from './pages/AddCustomerPage';
 import ContactPage from './pages/ContactPage';
 import CustomersSection from './components/customers/CustomersSection';
 import CustomersComingSoonPage from './pages/CustomersComingSoonPage';
+import CustomerProfilePage from './pages/CustomerProfilePage';
 import DesignTokensPage from './pages/DesignTokensPage';
 import EstimateRequestPage from './pages/EstimateRequestPage';
 import InquiriesPage from './pages/InquiriesPage';
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="customers" element={<CustomersSection />}>
               <Route index element={<CustomersComingSoonPage />} />
               <Route path="new" element={<AddCustomerPage />} />
+              <Route path=":customerId" element={<CustomerProfilePage />} />
               <Route path="*" element={<PlaceholderPage />} />
             </Route>
             <Route path="reports/*" element={<PlaceholderPage />} />

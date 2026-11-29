@@ -969,3 +969,75 @@ GitHub Actions runs the existing **Lint, format, and test** check and the new
 A repository admin must mark both job checks as required under the `main`
 branch protection rule (or repository ruleset) before a failing test can
 prevent merging. Use the exact check names above after an initial PR run.
+
+### Customer profile (SSPMW-350 / SSPMW-357 / SSPMW-358)
+
+Owners can open `/portal/customers/<customer UUID>` directly. K1 (SSPMW-338)
+should link each customer row to `customerProfilePath(customer.id)` from
+`client/src/components/customers/customerRoutes.ts`. The existing owner-only
+`CustomersSection` and its Add customer route remain in place.
+
+`GET /api/customers/:customerId?jobPage=1&notesPage=1` returns contact information,
+notes (five per page), job history (three per page), and profile statistics. Page
+numbers must be integers from 1 to 100000. Old page numbers past the end are
+clamped to the last page. Notes and jobs are newest-created first with ID as a
+stable tie-breaker; every history page remains reachable beyond the database's
+normal response-row limit. History includes every job status. Missing, malformed,
+or soft-deleted customer IDs return 404; employees receive 403; missing sessions
+receive 401. Lookup failures return a generic 503, rather than a misleading empty
+profile. Successful profile responses use `Cache-Control: no-store`.
+
+Database prerequisite: apply
+`supabase/migrations/20261127000000_grant_service_role_customer_profile_select.sql`
+through the normal migration deployment process before using the profile endpoint.
+It explicitly grants `service_role` SELECT on `customers`, `customer_notes`, and
+`jobs`, including the underlying reads required by the security-invoker
+`customer_repeat_status` view. Service-role RLS bypass does not replace table
+privileges; missing grants cause a generic profile 503 even when owner login works.
+This migration does not change browser-role grants or RLS policies. Regression
+coverage is in `supabase/tests/customer_profile_service_role.test.sql`; run
+`npm run db:test` against local Supabase after applying migrations locally.
+
+The visit count and Total visits both use K8's `customer_repeat_status` view:
+`completed_job_count` counts only completed jobs and `is_repeat` is the shared
+repeat flag. Repeat visits means completed visits after the first, bounded at
+zero. Last visit is the maximum non-null `completed_date` of completed jobs,
+independent of the visible history page. Completed jobs with no recorded date
+still count; if every completed date is missing the screen says Date not recorded.
+No completed jobs displays No completed visits. Next follow-up is the stored
+customer follow-up date. A history row shows completed date, otherwise scheduled
+date, otherwise creation date. It links to `/portal/jobs/<job UUID>`, matching the
+existing Jobs list.
+
+Design and integration notes:
+
+- The desktop customer-profile frame is the reference. There is no supplied phone
+  profile frame; the phone layout stacks the cards and uses the existing portal
+  navigation. Capture both desktop and phone screenshots for review.
+- Edit profile and Add note are visibly unavailable until K4 / K5 supply them.
+  This story reads notes and contact information; it does not implement those
+  follow-on editing workflows.
+- The customer schema does not have a separate State field. The profile displays
+  the available address and city plus the story's text-message permission.
+- The provided No customers found frame is a list-filter state. The profile has a
+  separate Customer not found state and retryable load-error state.
+- The team's approved H4 exception allows the job-detail destination to remain
+  unimplemented for now. Tests verify the correct history URLs and navigation,
+  not completion of SSPMW-88. Confirm real destinations after H4 merges.
+- K1 is pending independently. Once it merges, verify list-to-profile navigation
+  without replacing its list page or the existing Add customer route.
+- Seeded Margaret (`5eed0001-0000-4000-8000-000000000001`) currently has one
+  in-progress job and three notes. Her statistics are therefore zero visits / New,
+  despite the sample note describing three completed jobs. Stored jobs, rather
+  than note text or mockup example counts, determine the statistics.
+
+Validation: run `npm run format`, `npm run lint`, `npm run format:check`,
+`npm run typecheck`, and `npm test`. Profile backend and route tests use the
+seeded customer / job / notes fixture, then exercise mixed job statuses, dates,
+owner-only access, deleted records and independent history pagination. The UI
+checks loading, error/retry, missing data, empty sections, history links and
+keyboard navigation. In the running app, inspect the seeded profile at desktop
+and phone widths, including long contact fields and note bodies; there should be
+no horizontal page scrolling. Confirm the missing-customer state with an unused
+UUID. Exercise a fixture with completed jobs to check counts, last visit and the
+Repeat badge; the unchanged default seed deliberately has no completed visits.

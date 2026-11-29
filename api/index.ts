@@ -9,6 +9,7 @@ import { createDeclineEmailFromConfig } from '../server/src/declineEmail.js';
 import { createAuthBackend, createSupabaseAdmin } from '../server/src/supabase.js';
 import { createAcceptInquiryBackend } from '../server/src/acceptInquiry.js';
 import { createCustomerBackend } from '../server/src/createCustomer.js';
+import { createCustomerProfileBackend } from '../server/src/customerProfile.js';
 import { withVercelOrigins } from '../server/src/vercelOrigins.js';
 import { createStaffBackend } from '../server/src/staff.js';
 import { warnIfOwnerNoticeUnavailable } from '../server/src/ownerNoticeEmail.js';
@@ -36,6 +37,7 @@ const app = createApp(config, createAuthBackend(config, supabase), contact, {
   inquiries: createInquiryBackend(supabase),
   acceptInquiry: createAcceptInquiryBackend(supabase),
   createCustomer: createCustomerBackend(supabase),
+  customerProfile: createCustomerProfileBackend(supabase),
   estimateSubmit: createEstimateSubmitHandler(
     createEstimateSubmissionBackend(supabase, config.contactEmail, {
       ownerPortalOrigin: config.ownerPortalOrigin,

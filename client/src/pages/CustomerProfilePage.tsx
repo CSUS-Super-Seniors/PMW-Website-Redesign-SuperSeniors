@@ -1,0 +1,324 @@
+import { Link, useParams, useSearchParams } from 'react-router';
+import {
+  CUSTOMER_PROFILE_MAX_PAGE,
+  type CustomerProfilePage as ProfilePage,
+} from '@pmw/validation';
+import type { ReactNode } from 'react';
+import { useCustomerProfile } from '../api/useCustomerProfile';
+import { Badge, Button, ErrorBanner } from '../components/ui';
+import { CUSTOMERS_PATH } from '../components/customers/customerRoutes';
+import { routes } from '../config/site';
+import { formatJobDate, jobStatusBadgeVariants, jobStatusLabels } from '../lib/jobFormat';
+import NoPermissionPage from './NoPermissionPage';
+
+const linkStyles =
+  'rounded-sm text-walnut underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber';
+
+function readPage(value: string | null) {
+  return value && /^[1-9]\d{0,5}$/.test(value) && Number(value) <= CUSTOMER_PROFILE_MAX_PAGE
+    ? Number(value)
+    : 1;
+}
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="type-caption text-neutral-600">{label}</dt>
+      <dd className="type-body mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  );
+}
+
+function HistoryPages({
+  result,
+  label,
+  noun,
+  onPage,
+}: {
+  result: ProfilePage<unknown>;
+  label: string;
+  noun: string;
+  onPage: (page: number) => void;
+}) {
+  const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize));
+  const first = result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
+  const last = Math.min(result.page * result.pageSize, result.total);
+  return (
+    <div className="mt-4 space-y-3">
+      {lastPage > 1 && (
+        <nav aria-label={label} className="flex flex-wrap justify-end gap-3">
+          <Button
+            variant="outline"
+            disabled={result.page === 1}
+            onClick={() => onPage(result.page - 1)}
+          >
+            Previous
+          </Button>
+          <Button
+            variant="outline"
+            disabled={result.page === lastPage}
+            onClick={() => onPage(result.page + 1)}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
+      {result.total > 0 && (
+        <p className="type-body-sm text-right text-neutral-600" aria-live="polite">
+          Showing {first} to {last} of {result.total} {noun}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function CustomerProfilePage() {
+  const { customerId = '' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const { state, retry } = useCustomerProfile(customerId, {
+    jobPage: readPage(params.get('jobPage')),
+    notesPage: readPage(params.get('notesPage')),
+  });
+
+  function showPage(key: 'jobPage' | 'notesPage', page: number) {
+    const next = new URLSearchParams(params);
+    if (page === 1) next.delete(key);
+    else next.set(key, String(page));
+    setParams(next, { preventScrollReset: true });
+  }
+
+  const backLink = (
+    <Link to={CUSTOMERS_PATH} className={`type-body-sm ${linkStyles}`}>
+      ← All customers
+    </Link>
+  );
+  if (state.status === 'no-access') return <NoPermissionPage />;
+
+  if (state.status !== 'ok') {
+    return (
+      <main className="w-full px-4 py-6 md:px-8">
+        {backLink}
+        <h1 className="type-h3 mt-5">Customer profile</h1>
+        {state.status === 'loading' ? (
+          <p role="status" className="type-body mt-4 text-neutral-600">
+            Loading customer profile…
+          </p>
+        ) : state.status === 'not-found' ? (
+          <section className="mt-6 rounded-lg border border-neutral-300 bg-white p-6 text-center">
+            <h2 className="type-h4">Customer not found</h2>
+            <p className="type-body mt-2 text-neutral-600">
+              This customer is unavailable or has been deleted.
+            </p>
+          </section>
+        ) : (
+          <div className="mt-6 space-y-4">
+            <ErrorBanner
+              title="We could not load this customer profile"
+              message={
+                state.status === 'unauthenticated'
+                  ? 'Your session is no longer valid. Please log in again.'
+                  : 'Check your connection and try again.'
+              }
+            />
+            {state.status === 'unauthenticated' ? (
+              <Link to={routes.staffLogin} className={linkStyles}>
+                Log in again
+              </Link>
+            ) : (
+              <Button variant="outline" onClick={retry}>
+                Try again
+              </Button>
+            )}
+          </div>
+        )}
+      </main>
+    );
+  }
+
+  const { profile } = state;
+  const name = `${profile.firstName} ${profile.lastName}`.trim();
+  const completed = profile.stats.completedJobCount;
+  const card = 'min-w-0 rounded-lg border border-neutral-300 bg-white p-5';
+  return (
+    <main className="w-full px-4 py-6 md:px-8">
+      {backLink}
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="type-h3 [overflow-wrap:anywhere]">{name}</h1>
+            <Badge variant={profile.stats.isRepeat ? 'success' : 'info'}>
+              {profile.stats.isRepeat ? 'Repeat customer' : 'New customer'}
+            </Badge>
+          </div>
+          <p className="type-body mt-2 text-neutral-600">
+            Contact information, notes, and complete job history.
+          </p>
+        </div>
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-3">
+            <Button variant="outline" disabled aria-describedby="profile-actions-help">
+              Edit profile
+            </Button>
+            <Button variant="secondary" disabled aria-describedby="profile-actions-help">
+              Add note
+            </Button>
+          </div>
+          <p id="profile-actions-help" className="type-caption text-neutral-600">
+            Editing and adding notes are coming soon.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-6 grid min-w-0 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="contents xl:block xl:min-w-0 xl:space-y-6">
+          <section aria-labelledby="profile-contact" className={`${card} order-1`}>
+            <h2 id="profile-contact" className="type-label">
+              Contact information
+            </h2>
+            <dl className="mt-5 grid gap-4 sm:grid-cols-2">
+              <Detail label="Phone">{profile.phone || 'Not provided'}</Detail>
+              <Detail label="Email">{profile.email || 'Not provided'}</Detail>
+              <Detail label="Street address">{profile.address || 'Not provided'}</Detail>
+              <Detail label="City">{profile.city || 'Not provided'}</Detail>
+              <Detail label="Preferred contact">
+                {profile.preferredContact
+                  ? { email: 'Email', phone: 'Phone', text: 'Text' }[profile.preferredContact]
+                  : 'Not specified'}
+              </Detail>
+              <Detail label="Text messages allowed">{profile.textOk ? 'Yes' : 'No'}</Detail>
+              <Detail label="Last updated">
+                {formatJobDate(profile.updatedAt) || 'Not provided'}
+              </Detail>
+            </dl>
+          </section>
+
+          <section aria-labelledby="profile-notes" className={`${card} order-3`}>
+            <h2 id="profile-notes" className="type-label">
+              Customer notes
+            </h2>
+            {profile.notes.total === 0 ? (
+              <p className="type-body mt-4 text-neutral-600">No notes yet.</p>
+            ) : (
+              <ol className="mt-4 space-y-3">
+                {profile.notes.items.map((note) => (
+                  <li key={note.id} className="rounded-md bg-neutral-50 p-3">
+                    <time className="type-caption text-neutral-600" dateTime={note.createdAt}>
+                      {formatJobDate(note.createdAt)}
+                    </time>
+                    <p className="type-body mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      {note.body}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <HistoryPages
+              result={profile.notes}
+              label="Customer notes pages"
+              noun="notes"
+              onPage={(page) => showPage('notesPage', page)}
+            />
+          </section>
+        </div>
+
+        <div className="contents xl:block xl:min-w-0 xl:space-y-6">
+          <section aria-labelledby="profile-visits" className={`${card} order-2`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="profile-visits" className="type-label">
+                Visit count
+              </h2>
+              <Badge>
+                {completed} {completed === 1 ? 'visit' : 'visits'}
+              </Badge>
+            </div>
+            <dl className="mt-4 space-y-3">
+              {[
+                ['Total visits', completed],
+                ['Repeat visits', profile.stats.repeatVisits],
+                [
+                  'Last visit',
+                  formatJobDate(profile.stats.lastVisitDate) ||
+                    (completed ? 'Date not recorded' : 'No completed visits'),
+                ],
+                ['Next follow-up', formatJobDate(profile.nextFollowUpDate) || 'Not scheduled'],
+              ].map(([label, value]) => (
+                <div key={label} className="flex flex-wrap justify-between gap-x-4 gap-y-1">
+                  <dt className="type-caption text-neutral-600">{label}</dt>
+                  <dd className="type-body-sm">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <section aria-labelledby="profile-jobs" className={`${card} order-4`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="profile-jobs" className="type-label">
+                Complete job history
+              </h2>
+              <Badge>
+                {profile.jobs.total} {profile.jobs.total === 1 ? 'job' : 'jobs'}
+              </Badge>
+            </div>
+            {profile.jobs.total === 0 ? (
+              <p className="type-body mt-4 text-neutral-600">No jobs yet.</p>
+            ) : (
+              <table className="mt-5 w-full table-fixed text-left">
+                <caption className="sr-only">Jobs, newest created first</caption>
+                <thead className="type-body-sm bg-neutral-50 text-neutral-600">
+                  <tr>
+                    <th scope="col" className="w-[30%] px-2 py-3 font-medium">
+                      Date
+                    </th>
+                    <th scope="col" className="w-[36%] px-2 py-3 font-medium">
+                      Service
+                    </th>
+                    <th scope="col" className="px-2 py-3 font-medium">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="type-body-sm">
+                  {profile.jobs.items.map((job) => (
+                    <tr key={job.id} className="align-top">
+                      <td className="px-2 py-3 [overflow-wrap:anywhere]">
+                        {formatJobDate(job.completedDate || job.scheduledDate || job.createdAt)}
+                      </td>
+                      <td className="px-2 py-3 [overflow-wrap:anywhere]">
+                        <Link
+                          to={`/portal/jobs/${encodeURIComponent(job.id)}`}
+                          className={linkStyles}
+                          aria-label={`Open ${job.jobNumber}: ${job.item}`}
+                        >
+                          {job.jobType || job.item}
+                        </Link>
+                        <span className="type-caption mt-1 block text-neutral-600">
+                          {job.jobNumber}
+                        </span>
+                      </td>
+                      <td className="px-2 py-3">
+                        <Badge
+                          className="max-w-full whitespace-normal break-words"
+                          variant={jobStatusBadgeVariants[job.status]}
+                        >
+                          <span className="min-w-0 [overflow-wrap:anywhere]">
+                            {jobStatusLabels[job.status]}
+                          </span>
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <HistoryPages
+              result={profile.jobs}
+              label="Job history pages"
+              noun="jobs"
+              onPage={(page) => showPage('jobPage', page)}
+            />
+          </section>
+        </div>
+      </div>
+    </main>
+  );
+}

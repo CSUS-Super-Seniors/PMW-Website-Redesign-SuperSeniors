@@ -1,0 +1,322 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Session } from '@supabase/supabase-js';
+import type { CustomerProfile } from '@pmw/validation';
+import { Link, MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AuthContext, type AuthContextValue } from '../auth/AuthContext';
+import RequireRole from '../auth/RequireRole';
+import CustomerProfilePage from './CustomerProfilePage';
+
+const ID = '5eed0001-0000-4000-8000-000000000001';
+const OTHER_ID = '5eed0001-0000-4000-8000-000000000007';
+const session = { access_token: 'owner-token', user: { id: 'owner-1' } } as Session;
+const auth: AuthContextValue = {
+  session,
+  loading: false,
+  signOutFailed: false,
+  signIn: async () => 'wrong-credentials',
+  signOut: async () => 'success',
+};
+
+function sampleProfile(): CustomerProfile {
+  return {
+    id: ID,
+    firstName: 'Margaret',
+    lastName: 'Lewis',
+    email: 'margaret.lewis@email.com',
+    phone: '(916) 555-0142',
+    address: '4821 Fair Oaks Blvd',
+    city: 'Carmichael',
+    preferredContact: 'email',
+    textOk: true,
+    updatedAt: '2026-09-24T16:00:00Z',
+    nextFollowUpDate: '2026-10-15',
+    stats: { completedJobCount: 2, repeatVisits: 1, isRepeat: true, lastVisitDate: '2026-09-24' },
+    notes: {
+      items: [
+        {
+          id: 'note-1',
+          body: 'Prefers weekday visits.\nCall before arriving.',
+          createdAt: '2026-09-24T16:00:00Z',
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 5,
+    },
+    jobs: {
+      items: [
+        {
+          id: 'job-1',
+          jobNumber: 'J-1001',
+          item: 'Dining chair',
+          jobType: 'Chair repair',
+          status: 'completed',
+          completedDate: '2026-09-24',
+          scheduledDate: null,
+          createdAt: '2026-09-01T16:00:00Z',
+        },
+        {
+          id: 'job-2',
+          jobNumber: 'J-1002',
+          item: 'Oak table',
+          jobType: 'Table refinish',
+          status: 'completed',
+          completedDate: '2026-08-30',
+          scheduledDate: null,
+          createdAt: '2026-08-01T16:00:00Z',
+        },
+        {
+          id: 'job-3',
+          jobNumber: 'J-1003',
+          item: 'Cedar chest',
+          jobType: null,
+          status: 'scheduled',
+          completedDate: null,
+          scheduledDate: '2026-12-01',
+          createdAt: '2026-07-01T16:00:00Z',
+        },
+      ],
+      total: 3,
+      page: 1,
+      pageSize: 3,
+    },
+  };
+}
+
+function renderPage(path = `/portal/customers/${ID}`) {
+  return render(
+    <AuthContext.Provider value={auth}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<RequireRole allowed={['owner']} />}>
+            <Route
+              path="/portal/customers/:customerId"
+              element={
+                <>
+                  <CustomerProfilePage />
+                  <Link to={`/portal/customers/${OTHER_ID}`}>Other customer</Link>
+                </>
+              }
+            />
+          </Route>
+          <Route path="/portal/customers" element={<p>Customer list</p>} />
+          <Route path="/portal/jobs/:jobId" element={<p>Job destination</p>} />
+        </Routes>
+      </MemoryRouter>
+    </AuthContext.Provider>,
+  );
+}
+
+function fakeServer(
+  answer: (url: string) => Response | Promise<Response> = () => Response.json(sampleProfile()),
+  role = 'owner',
+) {
+  const fetchMock = vi.fn(async (url: string) =>
+    url === '/api/me' ? Response.json({ role }) : answer(url),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function region(name: string) {
+  return within(screen.getByRole('region', { name }));
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('Customer profile', () => {
+  it('shows contact details, notes, follow-up and completed-job statistics', async () => {
+    fakeServer();
+    renderPage();
+    await screen.findByRole('heading', { name: 'Margaret Lewis' });
+    expect(region('Contact information').getByText('4821 Fair Oaks Blvd')).toBeInTheDocument();
+    expect(region('Contact information').getByText('margaret.lewis@email.com')).toBeInTheDocument();
+    expect(region('Contact information').getByText('Yes')).toBeInTheDocument();
+    expect(screen.getByText('Repeat customer')).toBeInTheDocument();
+    const visits = region('Visit count');
+    expect(visits.getByText('2 visits')).toBeInTheDocument();
+    expect(visits.getByText('Sep 24, 2026')).toBeInTheDocument();
+    expect(visits.getByText('Oct 15, 2026')).toBeInTheDocument();
+    expect(region('Customer notes').getByText(/Prefers weekday visits/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit profile' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add note' })).toBeDisabled();
+  });
+
+  it('every history job has a keyboard-accessible link to its own UUID', async () => {
+    fakeServer();
+    renderPage();
+    const user = userEvent.setup();
+    const first = await screen.findByRole('link', { name: 'Open J-1001: Dining chair' });
+    for (const job of sampleProfile().jobs.items) {
+      expect(
+        screen.getByRole('link', { name: `Open ${job.jobNumber}: ${job.item}` }),
+      ).toHaveAttribute('href', `/portal/jobs/${job.id}`);
+    }
+    first.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('Job destination')).toBeInTheDocument();
+  });
+
+  it('distinguishes completed visits with missing dates from no completed visits', async () => {
+    const profile = sampleProfile();
+    profile.stats.lastVisitDate = null;
+    fakeServer(() => Response.json(profile));
+    renderPage();
+    expect(await screen.findByText('Date not recorded')).toBeInTheDocument();
+    expect(region('Visit count').getByText('2 visits')).toBeInTheDocument();
+    expect(screen.queryByText('No completed visits')).not.toBeInTheDocument();
+  });
+
+  it('pages job history without deriving visits from the visible rows', async () => {
+    fakeServer((url) => {
+      const profile = sampleProfile();
+      profile.jobs.total = 4;
+      if (new URL(url, 'http://localhost').searchParams.get('jobPage') === '2') {
+        profile.jobs.page = 2;
+        profile.jobs.items = [
+          { ...profile.jobs.items[0], id: 'job-4', jobNumber: 'J-1004', status: 'cancelled' },
+        ];
+      }
+      return Response.json(profile);
+    });
+    renderPage();
+    await screen.findByRole('heading', { name: 'Margaret Lewis' });
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Job history pages' })).getByRole('button', {
+        name: 'Next',
+      }),
+    );
+    expect(await screen.findByRole('link', { name: 'Open J-1004: Dining chair' })).toHaveAttribute(
+      'href',
+      '/portal/jobs/job-4',
+    );
+    expect(region('Visit count').getByText('2 visits')).toBeInTheDocument();
+    expect(screen.getByText('Showing 4 to 4 of 4 jobs')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Open J-1001: Dining chair' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('pages notes independently from the job history', async () => {
+    const fetchMock = fakeServer((url) => {
+      const profile = sampleProfile();
+      profile.notes.total = 6;
+      if (new URL(url, 'http://localhost').searchParams.get('notesPage') === '2') {
+        profile.notes.page = 2;
+        profile.notes.items = [
+          { ...profile.notes.items[0], id: 'old-note', body: 'Earlier visit.' },
+        ];
+      }
+      return Response.json(profile);
+    });
+    renderPage();
+    await screen.findByRole('heading', { name: 'Margaret Lewis' });
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Customer notes pages' })).getByRole('button', {
+        name: 'Next',
+      }),
+    );
+    expect(await screen.findByText('Earlier visit.')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toContain('jobPage=1&notesPage=2');
+  });
+
+  it('handles a customer with no jobs, notes or optional contact fields', async () => {
+    const profile = sampleProfile();
+    Object.assign(profile, {
+      email: null,
+      phone: null,
+      address: null,
+      preferredContact: null,
+      nextFollowUpDate: null,
+      textOk: false,
+    });
+    profile.stats = { completedJobCount: 0, repeatVisits: 0, isRepeat: false, lastVisitDate: null };
+    profile.jobs = { ...profile.jobs, items: [], total: 0 };
+    profile.notes = { ...profile.notes, items: [], total: 0 };
+    fakeServer(() => Response.json(profile));
+    renderPage();
+    expect(await screen.findByText('No jobs yet.')).toBeInTheDocument();
+    expect(screen.getByText('No notes yet.')).toBeInTheDocument();
+    expect(screen.getByText('0 visits')).toBeInTheDocument();
+    expect(screen.getByText('New customer')).toBeInTheDocument();
+    expect(screen.getByText('No completed visits')).toBeInTheDocument();
+    expect(screen.getByText('Not scheduled')).toBeInTheDocument();
+    expect(region('Contact information').getAllByText('Not provided')).toHaveLength(3);
+  });
+
+  it('shows loading and ignores an old response after navigating to another customer', async () => {
+    let resolveFirst!: (response: Response) => void;
+    fakeServer((url) => {
+      if (url.includes(ID))
+        return new Promise((resolve) => {
+          resolveFirst = resolve;
+        });
+      const profile = sampleProfile();
+      Object.assign(profile, { id: OTHER_ID, firstName: 'Carol', lastName: 'Smith' });
+      return Response.json(profile);
+    });
+    renderPage();
+    expect(await screen.findByText('Loading customer profile…')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Other customer' }));
+    await screen.findByRole('heading', { name: 'Carol Smith' });
+    await act(async () => {
+      resolveFirst(Response.json(sampleProfile()));
+    });
+    expect(screen.queryByRole('heading', { name: 'Margaret Lewis' })).not.toBeInTheDocument();
+  });
+
+  it('shows a profile-specific not-found state with navigation back to customers', async () => {
+    fakeServer(() => Response.json({}, { status: 404 }));
+    renderPage();
+    expect(await screen.findByRole('heading', { name: 'Customer not found' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: '← All customers' }));
+    expect(await screen.findByText('Customer list')).toBeInTheDocument();
+  });
+
+  it('can retry a failed profile load', async () => {
+    let attempts = 0;
+    fakeServer(() =>
+      attempts++ === 0 ? Response.json({}, { status: 503 }) : Response.json(sampleProfile()),
+    );
+    renderPage();
+    expect(await screen.findByText('We could not load this customer profile')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Margaret Lewis' })).toBeInTheDocument();
+  });
+
+  it.each([401, 403])('handles API access refusal (%i)', async (status) => {
+    fakeServer(() => Response.json({}, { status }));
+    renderPage();
+    if (status === 401)
+      expect(await screen.findByRole('link', { name: 'Log in again' })).toHaveAttribute(
+        'href',
+        '/staff/login',
+      );
+    else
+      expect(
+        await screen.findByRole('heading', { name: 'You do not have access to this page' }),
+      ).toBeInTheDocument();
+  });
+
+  it('an employee cannot mount the profile or request its data', async () => {
+    const fetchMock = fakeServer(undefined, 'employee');
+    renderPage();
+    expect(
+      await screen.findByRole('heading', { name: 'You do not have access to this page' }),
+    ).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/me']);
+  });
+
+  it('treats malformed responses and wrong-customer data as a load failure', async () => {
+    const profile = sampleProfile();
+    profile.id = OTHER_ID;
+    fakeServer(() => Response.json(profile));
+    renderPage();
+    expect(await screen.findByText('We could not load this customer profile')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Margaret Lewis' })).not.toBeInTheDocument();
+  });
+});
