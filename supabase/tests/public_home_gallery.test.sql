@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(21);
+select plan(24);
 
 insert into public.customers (id, first_name, last_name) values
   ('00000000-0000-0000-0000-000000000225', 'Private', 'Customer');
@@ -30,6 +30,19 @@ select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid,
   'media/00000000-0000-0000-0000-' || lpad(n::text, 12, '0') || '.jpg',
   case when n = 8 then 'Oak dining table, refinished' else null end
 from generate_series(1, 8) n;
+
+select throws_ok(
+  $$update public.job_media set gallery_caption = E'\t' where id = '00000000-0000-0000-0000-000000000008'$$,
+  '23514', null, 'A tab-only caption is rejected'
+);
+select throws_ok(
+  $$update public.job_media set gallery_caption = E'\n' where id = '00000000-0000-0000-0000-000000000008'$$,
+  '23514', null, 'A newline-only caption is rejected'
+);
+select throws_ok(
+  $$update public.job_media set gallery_caption = E' \t\r\n ' where id = '00000000-0000-0000-0000-000000000008'$$,
+  '23514', null, 'A mixed-whitespace-only caption is rejected'
+);
 
 select is((select count(*)::int from public.recent_gallery_work(3)), 3,
   'Home returns the three most recent jobs, not three individual photos');

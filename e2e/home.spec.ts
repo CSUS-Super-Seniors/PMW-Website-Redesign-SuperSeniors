@@ -25,7 +25,7 @@ for (const viewport of [
       'Rocking chair, repaired and restored',
       'Antique dresser, restored',
     ];
-    await page.route('**/api/public/service-cities', (route) =>
+    await page.route('**/api/service-cities', (route) =>
       route.fulfill({
         json: {
           cities: [
@@ -35,7 +35,7 @@ for (const viewport of [
             'Orangevale',
             'Rancho Cordova',
             'Sacramento',
-          ],
+          ].map((name) => ({ name })),
         },
       }),
     );
@@ -96,11 +96,11 @@ for (const width of [1440, 390]) {
         galleryFails ? { status: 503, json: { error: 'Unavailable' } } : { json: { items: [] } },
       ),
     );
-    await page.route('**/api/public/service-cities', (route) =>
+    await page.route('**/api/service-cities', (route) =>
       route.fulfill(
         citiesFail
           ? { status: 429, json: { error: 'Too many requests' } }
-          : { json: { cities: ['Carmichael'] } },
+          : { json: { cities: [{ name: 'Carmichael' }] } },
       ),
     );
     await page.goto('/');
@@ -111,11 +111,13 @@ for (const width of [1440, 390]) {
     galleryFails = false;
     await page.keyboard.press('Enter');
     await expect(page.getByText('More before and after photos coming soon')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Recent work content' })).toBeFocused();
     await expect(page.getByText('We could not load the cities we serve right now.')).toBeVisible();
     await page.getByRole('button', { name: 'Try cities again' }).focus();
     citiesFail = false;
     await page.keyboard.press('Enter');
     await expect(page.getByText(/We come to your home in Carmichael\./)).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Service cities content' })).toBeFocused();
     await capture(page, testInfo, `home-empty-${width}`);
     await page.getByRole('link', { name: 'See all services' }).click();
     await expect(page).toHaveURL('/services');

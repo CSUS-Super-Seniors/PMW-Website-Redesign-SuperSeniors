@@ -5,7 +5,9 @@ alter table public.job_media
   add column gallery_published_at timestamptz,
   add column gallery_caption text,
   add constraint job_media_gallery_caption_check check (
-    gallery_caption is null or char_length(btrim(gallery_caption)) between 1 and 200
+    gallery_caption is null or (
+      gallery_caption ~ '\S' and char_length(btrim(gallery_caption)) between 1 and 200
+    )
   ),
   add constraint job_media_gallery_path_check check (
     gallery_storage_path is null

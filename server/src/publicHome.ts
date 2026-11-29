@@ -1,9 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { HOME_RECENT_WORK_LIMIT, recentGallerySchema, type RecentGallery } from '@pmw/validation';
-import { createServiceAreaBackend } from './serviceArea.js';
 
 export interface PublicHomeBackend {
-  listServiceCities(): Promise<string[]>;
   recentWork(): Promise<RecentGallery['items']>;
 }
 
@@ -12,9 +10,8 @@ const PUBLIC_PHOTO_PATH =
 
 /** Uses only public-copy metadata. Jobs, customers and private paths are never read. */
 export function createPublicHomeBackend(
-  client: Pick<SupabaseClient, 'from' | 'rpc' | 'storage'>,
+  client: Pick<SupabaseClient, 'rpc' | 'storage'>,
 ): PublicHomeBackend {
-  const serviceArea = createServiceAreaBackend(client);
   function publicUrl(path: unknown): string | null {
     if (path === null) return null;
     if (typeof path !== 'string' || !PUBLIC_PHOTO_PATH.test(path)) {
@@ -24,9 +21,6 @@ export function createPublicHomeBackend(
   }
 
   return {
-    async listServiceCities() {
-      return (await serviceArea.listActiveCities()).map(({ name }) => name);
-    },
     async recentWork() {
       const { data, error } = await client.rpc('recent_gallery_work', {
         p_limit: HOME_RECENT_WORK_LIMIT,
@@ -39,7 +33,10 @@ export function createPublicHomeBackend(
           id: row.id,
           beforeUrl: publicUrl(row.before_path),
           afterUrl: publicUrl(row.after_path),
-          caption: row.caption ?? null,
+          caption:
+            typeof row.caption === 'string' && row.caption.trim() === ''
+              ? null
+              : (row.caption ?? null),
         })),
       }).items;
     },

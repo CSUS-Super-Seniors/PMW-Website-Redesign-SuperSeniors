@@ -2,12 +2,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PUBLIC_SERVICE_CITIES_PATH, RECENT_GALLERY_PATH } from '@pmw/validation';
+import { RECENT_GALLERY_PATH } from '@pmw/validation';
 import HomePage from './HomePage';
 import { services } from '../config/services';
 import { business } from '../config/site';
 
-const id = '00000000-0000-4000-8000-000000000225';
+const id = '00000000-0000-0000-0000-0000000000f1';
+const SERVICE_CITIES_PATH = '/api/service-cities';
 const beforeUrl = `https://example.supabase.co/storage/v1/object/public/gallery/media/${id}.jpg`;
 const afterUrl = beforeUrl.replace('.jpg', '.png');
 
@@ -21,7 +22,9 @@ function renderHome() {
 
 function mockContent(cities = ['Carmichael', 'Fair Oaks'], items: object[] = []) {
   const mock = vi.fn<typeof fetch>(async (url) =>
-    Response.json(url === PUBLIC_SERVICE_CITIES_PATH ? { cities } : { items }),
+    Response.json(
+      url === SERVICE_CITIES_PATH ? { cities: cities.map((name) => ({ name })) } : { items },
+    ),
   );
   vi.stubGlobal('fetch', mock);
   return mock;
@@ -56,7 +59,7 @@ describe('Home (SSPMW-225)', () => {
     ).toBeVisible();
     expect(await screen.findByText('More before and after photos coming soon')).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith(
-      PUBLIC_SERVICE_CITIES_PATH,
+      SERVICE_CITIES_PATH,
       expect.objectContaining({ cache: 'no-store' }),
     );
   });
@@ -141,14 +144,14 @@ describe('Home (SSPMW-225)', () => {
     const fetchMock = vi.fn<typeof fetch>(async (url) => {
       if (
         (url === RECENT_GALLERY_PATH && galleryFails) ||
-        (url === PUBLIC_SERVICE_CITIES_PATH && citiesFail)
+        (url === SERVICE_CITIES_PATH && citiesFail)
       ) {
         return Response.json({}, { status: 503 });
       }
       return Response.json(
         url === RECENT_GALLERY_PATH
           ? { items: [{ id, beforeUrl, afterUrl }] }
-          : { cities: ['Orangevale'] },
+          : { cities: [{ name: 'Orangevale' }] },
       );
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -159,14 +162,45 @@ describe('Home (SSPMW-225)', () => {
     galleryFails = false;
     await user.click(screen.getByRole('button', { name: 'Try recent work again' }));
     await screen.findByRole('img', { name: 'Furniture before repair' });
+    expect(screen.getByRole('group', { name: 'Recent work content' })).toHaveFocus();
     expect(screen.getByText('We could not load the cities we serve right now.')).toBeVisible();
     citiesFail = false;
     await user.click(screen.getByRole('button', { name: 'Try cities again' }));
     expect(await screen.findByText(/We come to your home in Orangevale\./)).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Service cities content' })).toHaveFocus();
     expect(fetchMock.mock.calls.filter(([url]) => url === RECENT_GALLERY_PATH)).toHaveLength(2);
-    expect(fetchMock.mock.calls.filter(([url]) => url === PUBLIC_SERVICE_CITIES_PATH)).toHaveLength(
-      2,
+    expect(fetchMock.mock.calls.filter(([url]) => url === SERVICE_CITIES_PATH)).toHaveLength(2);
+  });
+
+  it('keeps keyboard focus within each section while retries load and fail again', async () => {
+    const pending = new Map<string, (response: Response) => void>();
+    let retrying = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((url) =>
+        retrying
+          ? new Promise((resolve) => pending.set(String(url), resolve))
+          : Promise.resolve(Response.json({}, { status: 503 })),
+      ),
     );
+    renderHome();
+    const user = userEvent.setup();
+    await screen.findByRole('button', { name: 'Try recent work again' });
+    await screen.findByRole('button', { name: 'Try cities again' });
+    retrying = true;
+    for (const [button, label, path] of [
+      ['Try recent work again', 'Recent work content', RECENT_GALLERY_PATH],
+      ['Try cities again', 'Service cities content', SERVICE_CITIES_PATH],
+    ]) {
+      screen.getByRole('button', { name: button }).focus();
+      await user.keyboard('{Enter}');
+      const section = screen.getByRole('group', { name: label });
+      expect(section).toHaveFocus();
+      expect(within(section).getByRole('status')).toBeVisible();
+      pending.get(path)!(Response.json({}, { status: 503 }));
+      await within(section).findByRole('button', { name: button });
+      expect(section).toHaveFocus();
+    }
   });
 
   it('shows an error instead of treating malformed content as an empty gallery', async () => {

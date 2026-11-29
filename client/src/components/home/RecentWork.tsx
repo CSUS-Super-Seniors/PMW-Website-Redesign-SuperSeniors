@@ -50,26 +50,25 @@ function WorkPair({ item }: { item: RecentGalleryItem }) {
 }
 
 export default function RecentWork() {
-  const { state, retry } = usePublicContent(fetchRecentGallery);
+  const { state, retry, retryTarget } = usePublicContent(fetchRecentGallery);
+  let content;
 
   if (state.status === 'loading') {
-    return (
+    content = (
       <p role="status" className="type-body-lg py-8 text-neutral-600">
         Loading recent work…
       </p>
     );
-  }
-  if (state.status === 'error') {
-    return (
+  } else if (state.status === 'error') {
+    content = (
       <ErrorBanner message="We could not load our recent work right now.">
         <Button variant="outline" className="mt-3" onClick={retry}>
           Try recent work again
         </Button>
       </ErrorBanner>
     );
-  }
-  if (state.data.items.length === 0) {
-    return (
+  } else if (state.data.items.length === 0) {
+    content = (
       <div className="rounded-2xl bg-neutral-50 p-6 xl:p-8">
         <p className="type-h4">More before and after photos coming soon</p>
         <p className="type-body-lg mt-2 text-neutral-600">
@@ -77,12 +76,24 @@ export default function RecentWork() {
         </p>
       </div>
     );
+  } else {
+    content = (
+      <ul aria-label="Recent before and after work" className="grid gap-8 xl:grid-cols-3 xl:gap-6">
+        {state.data.items.map((item) => (
+          <WorkPair key={item.id} item={item} />
+        ))}
+      </ul>
+    );
   }
   return (
-    <ul aria-label="Recent before and after work" className="grid gap-8 xl:grid-cols-3 xl:gap-6">
-      {state.data.items.map((item) => (
-        <WorkPair key={item.id} item={item} />
-      ))}
-    </ul>
+    <div
+      ref={retryTarget}
+      role="group"
+      aria-label="Recent work content"
+      tabIndex={-1}
+      className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-dark-brown"
+    >
+      {content}
+    </div>
   );
 }

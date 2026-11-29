@@ -298,6 +298,7 @@ describe('public service cities and shared eligibility source', () => {
   });
 
   it('returns safe 503 errors for missing, failed and non-array responses', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const auth = { verifyToken: vi.fn(), loadProfile: vi.fn() };
     const missing = await request(createApp(config, auth)).get('/api/service-cities').expect(503);
@@ -332,5 +333,8 @@ describe('public service cities and shared eligibility source', () => {
       expect(eligibility.body.inServiceArea).toBeUndefined();
     }
     expect(warn).not.toHaveBeenCalled();
+    expect(errorLog.mock.calls).toEqual(
+      Array.from({ length: 5 }, () => ['Service cities could not be loaded']),
+    );
   });
 });

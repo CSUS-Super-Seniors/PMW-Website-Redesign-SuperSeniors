@@ -14,10 +14,13 @@ import {
   ESTIMATE_HONEYPOT_FIELD,
   ESTIMATE_RATE_LIMIT_MESSAGE,
   SERVICE_AREA_RATE_LIMIT_MESSAGE,
-  PUBLIC_SERVICE_CITIES_PATH,
   RECENT_GALLERY_PATH,
-  publicServiceCitiesSchema,
   recentGallerySchema,
+  jobCreateSchema,
+  mapJobCreateErrors,
+  todayInBusinessZone,
+  isBeforeToday,
+  JOB_START_DATE_PAST_MESSAGE,
   mapTestimonialErrors,
   testimonialSubmissionSchema,
   TESTIMONIAL_HONEYPOT_FIELD,
@@ -42,6 +45,7 @@ import { notifyCustomerOfDecline, type DeclineEmailSender } from './declineEmail
 import { rejectHoneypot } from './lib/honeypot.js';
 import { createRateLimiter } from './lib/rateLimit.js';
 import type { PublicHomeBackend } from './publicHome.js';
+import type { JobCreateBackend } from './jobCreate.js';
 import type { TestimonialsBackend } from './testimonials.js';
 
 /** Where the final estimate request submits. */
@@ -61,6 +65,8 @@ export interface AppOptions {
   testimonials?: TestimonialsBackend;
   /** Accepts an estimate request and turns it into a job (SSPMW-156). */
   acceptInquiry?: AcceptInquiryBackend;
+  /** Creates a job by hand (SSPMW-311, SSPMW-320). */
+  jobCreate?: JobCreateBackend;
   /** Emails the customer when an owner declines their request (SSPMW-172, SSPMW-215). */
   declineEmail?: DeclineEmailSender;
   /** Saves a customer the owner adds by hand (SSPMW-363). */
@@ -107,6 +113,7 @@ export function createApp(
     photos,
     inquiries,
     acceptInquiry: acceptBackend,
+    jobCreate,
     declineEmail,
     staff,
     testimonials,
@@ -136,32 +143,22 @@ export function createApp(
     }),
   );
   // Public reads run before staff authentication and never share its Supabase session.
-  for (const path of [PUBLIC_SERVICE_CITIES_PATH, RECENT_GALLERY_PATH]) {
-    app.use(
-      path,
-      createRateLimiter({
-        max: 60,
-        windowMs: 60_000,
-        maxVisitors: 10_000,
-        message: 'Too many requests. Please wait a minute and try again.',
-      }),
-    );
-  }
-  app.get(PUBLIC_SERVICE_CITIES_PATH, async (_req, res) => {
-    res.set('Cache-Control', 'no-store');
-    try {
-      if (!publicHome) throw new Error('Public content unavailable');
-      res.json(publicServiceCitiesSchema.parse({ cities: await publicHome.listServiceCities() }));
-    } catch {
-      res.status(503).json({ error: 'We could not load the cities we serve. Please try again.' });
-    }
-  });
+  app.use(
+    RECENT_GALLERY_PATH,
+    createRateLimiter({
+      max: 60,
+      windowMs: 60_000,
+      maxVisitors: 10_000,
+      message: 'Too many requests. Please wait a minute and try again.',
+    }),
+  );
   app.get(RECENT_GALLERY_PATH, async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     try {
       if (!publicHome) throw new Error('Public content unavailable');
       res.json(recentGallerySchema.parse({ items: await publicHome.recentWork() }));
     } catch {
+      console.error('Recent gallery work could not be loaded');
       res.status(503).json({ error: 'We could not load our recent work. Please try again.' });
     }
   });
@@ -268,6 +265,7 @@ export function createApp(
         if (!serviceArea) throw new Error('Missing service area backend');
         res.json({ cities: await serviceArea.listActiveCities() });
       } catch {
+        console.error('Service cities could not be loaded');
         res
           .status(503)
           .json({ error: 'We could not load the cities we serve. Please try again or call us.' });
@@ -451,6 +449,71 @@ export function createApp(
   });
   api.get('/owner/check', (_req, res) => {
     res.set('Cache-Control', 'no-store').json({ status: 'ok' });
+  });
+  // Owner creates a job by hand (SSPMW-311, SSPMW-320). The server repeats every check the
+  // form makes, so bad input is refused even when the browser is bypassed.
+  api.post('/jobs', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const parsed = jobCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res
+        .status(400)
+        .json({ error: 'Please check the job form.', ...mapJobCreateErrors(parsed.error) });
+      return;
+    }
+    const job = parsed.data;
+    if (job.start_date && isBeforeToday(job.start_date, todayInBusinessZone())) {
+      res.status(400).json({
+        error: 'Please check the job form.',
+        fieldErrors: { start_date: JOB_START_DATE_PAST_MESSAGE },
+        formErrors: [],
+      });
+      return;
+    }
+    if (!jobCreate) {
+      res.status(503).json({ error: 'Creating jobs is temporarily unavailable.' });
+      return;
+    }
+    try {
+      const result = await jobCreate.createJob(job);
+      if (result.outcome === 'customer-not-found') {
+        res.status(400).json({
+          error: 'Please check the job form.',
+          fieldErrors: { customer_id: 'Choose a customer from the list.' },
+          formErrors: [],
+        });
+        return;
+      }
+      if (result.outcome === 'time-conflict') {
+        res
+          .status(409)
+          .json({ error: 'Time conflict with another job.', conflict: result.conflict });
+        return;
+      }
+      res.status(201).json({ job: result.job });
+    } catch (error) {
+      // The backend's errors carry fixed messages with no customer details.
+      console.error('Create job failed', {
+        reason: error instanceof Error ? error.message : 'unknown',
+      });
+      res.status(503).json({ error: 'The job could not be saved. Please try again.' });
+    }
+  });
+  // The customers an owner can pick in the new job form (SSPMW-317).
+  api.get('/job-customers', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!jobCreate) {
+      res.status(503).json({ error: 'Customers are temporarily unavailable.' });
+      return;
+    }
+    try {
+      res.json({ customers: await jobCreate.listCustomerOptions() });
+    } catch (error) {
+      console.error('Customer options failed', {
+        reason: error instanceof Error ? error.message : 'unknown',
+      });
+      res.status(503).json({ error: 'Customers could not be loaded. Please try again.' });
+    }
   });
   api.get('/inquiries', async (req, res) => {
     res.set('Cache-Control', 'no-store');
