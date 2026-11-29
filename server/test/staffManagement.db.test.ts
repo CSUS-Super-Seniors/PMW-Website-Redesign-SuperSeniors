@@ -1,15 +1,20 @@
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { checkSeedTarget } from '../src/lib/seedTarget.js';
 
 const databaseUrl = process.env.STAFF_MANAGEMENT_TEST_DATABASE_URL;
-const localSupabasePorts = [54322, 55322];
+const config = readFileSync(new URL('../../supabase/config.toml', import.meta.url), 'utf8');
+const databaseConfig = config.split(/^\[db\]\s*$/m)[1]?.split(/^\[/m, 1)[0];
+const configuredPort = /^\s*port\s*=\s*(\d+)\s*$/m.exec(databaseConfig ?? '')?.[1];
+if (!configuredPort) throw new Error('Could not read the local Supabase [db].port setting.');
+const localSupabasePorts = [...new Set([54322, Number(configuredPort)])];
 
 if (process.env.npm_lifecycle_event === 'test:staff-management-db' && !databaseUrl) {
   throw new Error(
-    'Set STAFF_MANAGEMENT_TEST_DATABASE_URL to local Supabase (port 55322 locally, 54322 in CI) to run test:staff-management-db.',
+    'Set STAFF_MANAGEMENT_TEST_DATABASE_URL to the local Supabase PostgreSQL URL to run test:staff-management-db.',
   );
 }
 
@@ -163,16 +168,14 @@ describe.skipIf(!databaseUrl)(
         callManagement(ownerTwo, ownerOne, 'employee', false),
       ]);
 
-      expect([
-        ['forbidden', 'updated'],
-        ['updated', 'updated'],
-      ]).toContainEqual(results.map((result) => result.outcome).sort());
+      expect(results.map((result) => result.outcome).sort()).toEqual(['forbidden', 'updated']);
       expect(
         Number(
           (
             await pool.query(
               `select count(*) from public.staff_profiles
-               where status = 'active' and role = 'owner'`,
+               where id = any($1::uuid[]) and status = 'active' and role = 'owner'`,
+              [[ownerOne, ownerTwo]],
             )
           ).rows[0].count,
         ),

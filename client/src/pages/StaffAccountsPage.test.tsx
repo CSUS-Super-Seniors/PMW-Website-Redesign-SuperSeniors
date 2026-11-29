@@ -238,6 +238,51 @@ describe('StaffAccountsPage', () => {
     ).toBe(true);
   });
 
+  it('cancels a role change without sending an API request', async () => {
+    const user = userEvent.setup();
+    const fakeFetch = fakeServer([jsonResponse(200, { staff: [activeSam] })]);
+    renderPage();
+
+    const table = await screen.findByRole('table', { name: 'Staff accounts' });
+    const row = within(table).getByRole('row', { name: /Sam Rivera/ });
+    await user.click(within(row).getByRole('button', { name: 'Change role for Sam Rivera' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change role for Sam Rivera' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(within(table).getByText('Employee')).toBeInTheDocument();
+    expect(
+      fakeFetch.mock.calls.some(
+        ([url, init]) => url === `/api/staff/${sam.id}` && init?.method === 'PATCH',
+      ),
+    ).toBe(false);
+  });
+
+  it('changes an employee role from a phone card', async () => {
+    const user = userEvent.setup();
+    const fakeFetch = fakeServer([jsonResponse(200, { staff: [activeSam] })], 'owner', [
+      jsonResponse(200, { staff: { id: sam.id, role: 'owner' } }),
+    ]);
+    renderPage();
+
+    const cards = await screen.findByRole('list');
+    const card = within(cards).getByRole('listitem');
+    expect(within(card).getByText('Sam Rivera')).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: 'Change role for Sam Rivera' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change role for Sam Rivera' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save role' }));
+
+    expect(await within(card).findByText('Owner')).toBeInTheDocument();
+    expect(
+      fakeFetch.mock.calls.some(
+        ([url, init]) =>
+          url === `/api/staff/${sam.id}` &&
+          init?.method === 'PATCH' &&
+          init.body === JSON.stringify({ role: 'owner' }),
+      ),
+    ).toBe(true);
+  });
+
   it('requires confirmation before removal and Cancel sends no request', async () => {
     const user = userEvent.setup();
     const fakeFetch = fakeServer([jsonResponse(200, { staff: [activeSam] })]);
