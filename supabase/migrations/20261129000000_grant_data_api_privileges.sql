@@ -17,6 +17,11 @@ grant usage, select on all sequences in schema public to service_role;
 -- this revoke takes it back. Moving it above them would leave the view writable.
 revoke insert, update, delete on public.customer_repeat_status from authenticated, service_role;
 
+-- Same rule: keep this after the blanket grants. The server only saves and
+-- reads contact messages (20261029000000, 20261030000000), so it gets no
+-- update or delete there.
+revoke update, delete on public.contact_messages from service_role;
+
 -- Visitors never write through the Data API (the estimate and contact forms go
 -- through the server). A local database starts with full default grants for
 -- anon, so remove writes explicitly.
