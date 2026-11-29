@@ -20,7 +20,8 @@
     "test:seed": "vitest run test/seed.db.test.ts",
     "test:submission-db": "vitest run test/estimateSubmission.db.test.ts",
     "pretest:invite-flow": "npm run build -w @pmw/validation",
-    "test:invite-flow": "vitest run test/staffInvite.flow.test.ts"
+    "test:invite-flow": "vitest run test/staffInvite.flow.test.ts",
+    "test:job-number-db": "vitest run test/jobNumbers.db.test.ts"
   },
   "dependencies": {
     "@pmw/validation": "0.1.0",
