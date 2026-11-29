@@ -5,7 +5,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(12);
+select plan(13);
 
 select is(
   array(
@@ -123,6 +123,23 @@ select ok(
 select ok(
   not has_table_privilege('service_role', 'public.customer_repeat_status', 'INSERT,UPDATE,DELETE'),
   'service_role cannot write customer_repeat_status'
+);
+
+-- Local anon starts with SELECT on every table, and contact_messages keeps an
+-- anon SELECT grant (20261030000001). That is only safe because RLS is on, so
+-- every public table must have it.
+select is(
+  array(
+    select c.relname::text
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relkind in ('r', 'p')
+      and not c.relrowsecurity
+    order by 1
+  ),
+  array[]::text[],
+  'every public table has row level security enabled'
 );
 
 select * from finish();
