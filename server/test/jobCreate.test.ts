@@ -28,6 +28,7 @@ interface Chain extends PromiseLike<Answer> {
 // returns, and every call is recorded so the tests can check what was sent.
 function fakeClient(answers: Record<string, Answer | undefined>) {
   const calls: Call[] = [];
+  const rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
   const client = {
     from(table: string): Chain {
       const call: Call = { table, action: 'select', filters: [] };
@@ -67,8 +68,12 @@ function fakeClient(answers: Record<string, Answer | undefined>) {
       };
       return chain;
     },
+    rpc(name: string, args: Record<string, unknown>) {
+      rpcCalls.push({ name, args });
+      return Promise.resolve(answers[`rpc:${name}`] ?? { data: null, error: null });
+    },
   };
-  return { client: client as unknown as Pick<SupabaseClient, 'from'>, calls };
+  return { client: client as unknown as Pick<SupabaseClient, 'from' | 'rpc'>, calls, rpcCalls };
 }
 
 const customerId = '5eed0001-0000-4000-8000-000000000001';
@@ -88,34 +93,38 @@ const minimalJob = jobCreateSchema.parse({ customer_id: customerId, item: 'Dinin
 const happyAnswers = {
   'customers:select': { data: { id: customerId, city: 'Carmichael' }, error: null },
   'jobs:select': { data: [], error: null },
-  'jobs:insert': { data: { id: 'job-1', job_number: 'J-1013' }, error: null },
-  'job_steps:insert': { data: null, error: null },
+  'rpc:create_job_with_steps': {
+    data: [{ new_job_id: 'job-1', new_job_number: 'J-1013' }],
+    error: null,
+  },
 };
 
 const find = (calls: Call[], table: string, action: Call['action']) =>
   calls.filter((call) => call.table === table && call.action === action);
 
 describe('createJob', () => {
-  it('saves the job and its three steps, with the due date on the last step', async () => {
-    const { client, calls } = fakeClient(happyAnswers);
+  it('saves the job and its three steps in one call, with the due date for the last step', async () => {
+    const { client, rpcCalls } = fakeClient(happyAnswers);
     const result = await createJobCreateBackend(client).createJob(fullJob);
 
     expect(result).toEqual({ outcome: 'created', job: { id: 'job-1', jobNumber: 'J-1013' } });
-    expect(find(calls, 'jobs', 'insert')[0]!.payload).toEqual({
-      customer_id: customerId,
-      item: 'Dining chairs',
-      job_type: 'Repair',
-      status: 'scheduled',
-      scheduled_date: '2026-10-12',
-      notes: 'Loose joints.',
-      lead_source: 'yelp',
-      estimated_hours: 12.5,
-      city: 'Carmichael',
-    });
-    expect(find(calls, 'job_steps', 'insert')[0]!.payload).toEqual([
-      { job_id: 'job-1', body: DEFAULT_JOB_STEPS[0], position: 0, due_date: null },
-      { job_id: 'job-1', body: DEFAULT_JOB_STEPS[1], position: 1, due_date: null },
-      { job_id: 'job-1', body: DEFAULT_JOB_STEPS[2], position: 2, due_date: '2026-10-20' },
+    expect(rpcCalls).toEqual([
+      {
+        name: 'create_job_with_steps',
+        args: {
+          p_customer_id: customerId,
+          p_item: 'Dining chairs',
+          p_step_bodies: [...DEFAULT_JOB_STEPS],
+          p_job_type: 'Repair',
+          p_status: 'scheduled',
+          p_start_date: '2026-10-12',
+          p_notes: 'Loose joints.',
+          p_lead_source: 'yelp',
+          p_estimated_hours: 12.5,
+          p_city: 'Carmichael',
+          p_due_date: '2026-10-20',
+        },
+      },
     ]);
   });
 
@@ -128,35 +137,34 @@ describe('createJob', () => {
     ]);
   });
 
-  it('skips the conflict check and leaves every step undated when there are no dates', async () => {
-    const { client, calls } = fakeClient(happyAnswers);
+  it('skips the conflict check and sends no dates when there are none', async () => {
+    const { client, calls, rpcCalls } = fakeClient(happyAnswers);
     await createJobCreateBackend(client).createJob(minimalJob);
 
     expect(find(calls, 'jobs', 'select')).toHaveLength(0);
-    const steps = find(calls, 'job_steps', 'insert')[0]!.payload as { due_date: unknown }[];
-    expect(steps.map((step) => step.due_date)).toEqual([null, null, null]);
-    expect(find(calls, 'jobs', 'insert')[0]!.payload).toMatchObject({
-      scheduled_date: null,
-      job_type: null,
-      notes: null,
-      lead_source: null,
-      estimated_hours: null,
+    expect(rpcCalls[0]!.args).toMatchObject({
+      p_start_date: null,
+      p_due_date: null,
+      p_job_type: null,
+      p_notes: null,
+      p_lead_source: null,
+      p_estimated_hours: null,
     });
   });
 
   it('reports a customer that does not exist and saves nothing', async () => {
-    const { client, calls } = fakeClient({
+    const { client, rpcCalls } = fakeClient({
       ...happyAnswers,
       'customers:select': { data: null, error: null },
     });
     expect(await createJobCreateBackend(client).createJob(fullJob)).toEqual({
       outcome: 'customer-not-found',
     });
-    expect(find(calls, 'jobs', 'insert')).toHaveLength(0);
+    expect(rpcCalls).toHaveLength(0);
   });
 
   it('reports a time conflict with the other job and saves nothing', async () => {
-    const { client, calls } = fakeClient({
+    const { client, calls, rpcCalls } = fakeClient({
       ...happyAnswers,
       'jobs:select': {
         data: [
@@ -184,29 +192,29 @@ describe('createJob', () => {
       ['eq', 'scheduled_date', '2026-10-12'],
       ['in', 'status', ['scheduled', 'in_progress']],
     ]);
-    expect(find(calls, 'jobs', 'insert')).toHaveLength(0);
+    expect(rpcCalls).toHaveLength(0);
   });
 
-  it('removes the job when its steps cannot be saved', async () => {
+  it('fails without writing anything itself when the database call fails', async () => {
     const { client, calls } = fakeClient({
       ...happyAnswers,
-      'job_steps:insert': { data: null, error: { message: 'database down' } },
-    });
-    await expect(createJobCreateBackend(client).createJob(fullJob)).rejects.toThrow(
-      'Job steps could not be created',
-    );
-    expect(find(calls, 'jobs', 'delete')[0]!.filters).toEqual([['eq', 'id', 'job-1']]);
-  });
-
-  it('saves no steps when the job itself cannot be saved', async () => {
-    const { client, calls } = fakeClient({
-      ...happyAnswers,
-      'jobs:insert': { data: null, error: { message: 'database down' } },
+      'rpc:create_job_with_steps': { data: null, error: { message: 'database down' } },
     });
     await expect(createJobCreateBackend(client).createJob(fullJob)).rejects.toThrow(
       'Job could not be created',
     );
-    expect(find(calls, 'job_steps', 'insert')).toHaveLength(0);
+    // No separate insert or cleanup delete: the database undoes a failed save by itself.
+    expect(calls.filter((call) => call.action !== 'select')).toHaveLength(0);
+  });
+
+  it('fails when the database returns no job', async () => {
+    const { client } = fakeClient({
+      ...happyAnswers,
+      'rpc:create_job_with_steps': { data: [], error: null },
+    });
+    await expect(createJobCreateBackend(client).createJob(fullJob)).rejects.toThrow(
+      'Job could not be created',
+    );
   });
 
   it.each(['customers:select', 'jobs:select'])('fails when %s fails', async (key) => {

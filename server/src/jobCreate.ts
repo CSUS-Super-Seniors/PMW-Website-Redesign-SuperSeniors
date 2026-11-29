@@ -34,6 +34,11 @@ interface CustomerRow {
   city: string | null;
 }
 
+interface CreatedJobRow {
+  new_job_id: string;
+  new_job_number: string;
+}
+
 /** The steps every new job starts with, as on Figma's job page. The last one carries the due date. */
 export const DEFAULT_JOB_STEPS = [
   'Confirm the work with the customer',
@@ -81,7 +86,9 @@ async function findConflict(
   };
 }
 
-export function createJobCreateBackend(client: Pick<SupabaseClient, 'from'>): JobCreateBackend {
+export function createJobCreateBackend(
+  client: Pick<SupabaseClient, 'from' | 'rpc'>,
+): JobCreateBackend {
   return {
     async createJob(input) {
       const { data: customer, error: customerError } = await client
@@ -99,43 +106,27 @@ export function createJobCreateBackend(client: Pick<SupabaseClient, 'from'>): Jo
         if (conflict) return { outcome: 'time-conflict', conflict };
       }
 
-      // The database assigns the J-number from its sequence.
-      const { data: job, error: jobError } = await client
-        .from('jobs')
-        .insert({
-          customer_id: input.customer_id,
-          item: input.item,
-          job_type: input.job_type,
-          status: input.status,
-          scheduled_date: input.start_date,
-          notes: input.notes,
-          lead_source: input.lead_source,
-          estimated_hours: input.estimated_hours,
-          city: customer.city ?? null,
-        })
-        .select('id,job_number')
-        .single();
-      if (jobError || !job?.id || !job.job_number) throw new Error('Job could not be created');
+      // One database function saves the job and its steps together: if the steps fail,
+      // the job is undone with them. The database assigns the J-number from its sequence.
+      const { data, error } = await client.rpc('create_job_with_steps', {
+        p_customer_id: input.customer_id,
+        p_item: input.item,
+        p_step_bodies: [...DEFAULT_JOB_STEPS],
+        p_job_type: input.job_type,
+        p_status: input.status,
+        p_start_date: input.start_date,
+        p_notes: input.notes,
+        p_lead_source: input.lead_source,
+        p_estimated_hours: input.estimated_hours,
+        p_city: customer.city ?? null,
+        p_due_date: input.due_date,
+      });
+      if (error) throw new Error('Job could not be created');
+      const rows = (Array.isArray(data) ? data : data ? [data] : []) as CreatedJobRow[];
+      const job = rows[0];
+      if (!job?.new_job_id || !job.new_job_number) throw new Error('Job could not be created');
 
-      const lastPosition = DEFAULT_JOB_STEPS.length - 1;
-      const { error: stepsError } = await client.from('job_steps').insert(
-        DEFAULT_JOB_STEPS.map((body, position) => ({
-          job_id: job.id,
-          body,
-          position,
-          due_date: position === lastPosition ? input.due_date : null,
-        })),
-      );
-      if (stepsError) {
-        // A job without its steps would look broken. Its steps are deleted with it.
-        await client.from('jobs').delete().eq('id', job.id);
-        throw new Error('Job steps could not be created');
-      }
-
-      return {
-        outcome: 'created',
-        job: { id: job.id as string, jobNumber: job.job_number as string },
-      };
+      return { outcome: 'created', job: { id: job.new_job_id, jobNumber: job.new_job_number } };
     },
     async listCustomerOptions() {
       const { data, error } = await client
