@@ -5,7 +5,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(12);
 
 select is(
   array(
@@ -26,6 +26,7 @@ select is(
   'authenticated can select, insert, update and delete on every public table'
 );
 
+-- contact_messages is narrower on purpose; it has its own check below.
 select is(
   array(
     select c.relname::text
@@ -33,6 +34,7 @@ select is(
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public'
       and c.relkind in ('r', 'p')
+      and c.relname <> 'contact_messages'
       and not (
         has_table_privilege('service_role', c.oid, 'SELECT')
         and has_table_privilege('service_role', c.oid, 'INSERT')
@@ -42,7 +44,15 @@ select is(
     order by 1
   ),
   array[]::text[],
-  'service_role can select, insert, update and delete on every public table'
+  'service_role can select, insert, update and delete on every other public table'
+);
+
+-- Also catches the contact_messages revoke being moved above the blanket grants.
+select ok(
+  has_table_privilege('service_role', 'public.contact_messages', 'SELECT')
+  and has_table_privilege('service_role', 'public.contact_messages', 'INSERT')
+  and not has_table_privilege('service_role', 'public.contact_messages', 'UPDATE,DELETE'),
+  'service_role can only read and insert contact messages'
 );
 
 select is(
