@@ -27,3 +27,13 @@ These are the team's rules. Code reviews check every pull request against them.
 - The Supabase service role key is server-only. It must never appear in `client/` or in any `VITE_` variable.
 - Validate input on the server, even when the client already validates it.
 - Every new table has row level security policies, and those policies have tests.
+
+## Shared AI rules
+
+The team's Cline rules apply to Claude Code and the review bot too:
+
+@.clinerules/00-project.md
+@.clinerules/01-jira-and-pull-requests.md
+@.clinerules/02-supabase-database.md
+@.clinerules/03-security.md
+@.clinerules/04-frontend.md
