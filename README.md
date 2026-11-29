@@ -43,41 +43,43 @@ jobs and local development commands are unchanged.
 
 ## Scripts (run from the repo root)
 
-| Script                           | What it does                                                                                        |
-| -------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `npm run dev:client`             | Start the Vite dev server                                                                           |
-| `npm run dev:server`             | Start the API with auto reload                                                                      |
-| `npm run lint`                   | ESLint across client and server                                                                     |
-| `npm run format`                 | Format everything with Prettier                                                                     |
-| `npm run format:check`           | Check formatting (what CI runs)                                                                     |
-| `npm run typecheck`              | TypeScript check for both workspaces                                                                |
-| `npm test`                       | Vitest for both workspaces                                                                          |
-| `npm run build`                  | Production build of client and server                                                               |
-| `npm run db:start`               | Start the local Supabase stack (needs Docker)                                                       |
-| `npm run db:stop`                | Stop the local Supabase stack                                                                       |
-| `npm run db:migration -- <name>` | Create a new empty migration file in `supabase/migrations` (does not apply it)                      |
-| `npm run db:migrate`             | Apply new migrations to the local database                                                          |
-| `npm run db:reset`               | Rebuild the local database from all migrations and `supabase/seed.sql`. Deletes existing local data |
-| `npm run db:seed`                | Load the Figma sample data into `SEED_DATABASE_URL` (local, dev or staging). Refuses production     |
-| `npm run test:seed`              | Rerun `supabase/seed.sql` against `SEED_TEST_DATABASE_URL` and check the result (CI runs it)        |
-| `npm run verify:storage`         | Verify bucket settings, access controls, signed URLs, and expiration against local Supabase         |
+| Script                           | What it does                                                                                           |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `npm run dev:client`             | Start the Vite dev server                                                                              |
+| `npm run dev:server`             | Start the API with auto reload                                                                         |
+| `npm run lint`                   | ESLint across client and server                                                                        |
+| `npm run format`                 | Format everything with Prettier                                                                        |
+| `npm run format:check`           | Check formatting (what CI runs)                                                                        |
+| `npm run typecheck`              | TypeScript check for both workspaces                                                                   |
+| `npm test`                       | Vitest for both workspaces                                                                             |
+| `npm run build`                  | Production build of client and server                                                                  |
+| `npm run db:start`               | Start the local Supabase stack (needs Docker)                                                          |
+| `npm run db:stop`                | Stop the local Supabase stack                                                                          |
+| `npm run db:migration -- <name>` | Create a new empty migration file in `supabase/migrations` (does not apply it)                         |
+| `npm run db:migrate`             | Apply new migrations to the local database                                                             |
+| `npm run db:reset`               | Rebuild the local database from all migrations and `supabase/seed.sql`. Deletes existing local data    |
+| `npm run db:seed`                | Load the Figma sample data into `SEED_DATABASE_URL` (local, dev or staging). Refuses production        |
+| `npm run test:seed`              | Rerun `supabase/seed.sql` against `SEED_TEST_DATABASE_URL` and check the result (CI runs it)           |
+| `npm run test:job-number-db`     | Test job-number assignment, uniqueness, immutability, cancellation and deletion against local Supabase |
+| `npm run verify:storage`         | Verify bucket settings, access controls, signed URLs, and expiration against local Supabase            |
 
 ## Environment variables
 
 Copy `server/.env.example` to `server/.env`. Never commit `.env` files or keys.
 
-| Variable                    | Purpose                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------- |
-| `PORT`                      | API port (default 3001)                                                                     |
-| `NODE_ENV`                  | `development` locally                                                                       |
-| `CLIENT_ORIGINS`            | Comma-separated origins allowed by CORS (the client, `http://localhost:5173` locally)       |
-| `SUPABASE_URL`              | Supabase API URL. For local development, use the URL from `npx supabase status`             |
-| `SUPABASE_PUBLISHABLE_KEY`  | Supabase publishable (anon) key                                                             |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key. Server only: never use it in `client/` or send it to the browser |
-| `SEED_DATABASE_URL`         | Database `npm run db:seed` writes to. Holds a password, so keep it only in `server/.env`    |
-| `SEED_ALLOWED_PROJECT_REFS` | Dev and staging Supabase project refs the seed may run against (comma-separated)            |
-| `SEED_BLOCKED_PROJECT_REFS` | Production project refs. The seed always refuses these, even if they are also allowed       |
-| `SEED_TEST_DATABASE_URL`    | Local database for `npm run test:seed`. Its changes are rolled back. Leave blank to skip it |
+| Variable                       | Purpose                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------- |
+| `PORT`                         | API port (default 3001)                                                                     |
+| `NODE_ENV`                     | `development` locally                                                                       |
+| `CLIENT_ORIGINS`               | Comma-separated origins allowed by CORS (the client, `http://localhost:5173` locally)       |
+| `SUPABASE_URL`                 | Supabase API URL. For local development, use the URL from `npx supabase status`             |
+| `SUPABASE_PUBLISHABLE_KEY`     | Supabase publishable (anon) key                                                             |
+| `SUPABASE_SERVICE_ROLE_KEY`    | Supabase service role key. Server only: never use it in `client/` or send it to the browser |
+| `SEED_DATABASE_URL`            | Database `npm run db:seed` writes to. Holds a password, so keep it only in `server/.env`    |
+| `SEED_ALLOWED_PROJECT_REFS`    | Dev and staging Supabase project refs the seed may run against (comma-separated)            |
+| `SEED_BLOCKED_PROJECT_REFS`    | Production project refs. The seed always refuses these, even if they are also allowed       |
+| `SEED_TEST_DATABASE_URL`       | Local database for `npm run test:seed`. Its changes are rolled back. Leave blank to skip it |
+| `JOB_NUMBER_TEST_DATABASE_URL` | Local PostgreSQL database for `npm run test:job-number-db`                                  |
 
 ### Client (`client/.env`)
 
@@ -228,11 +230,11 @@ Both server entry points provide service-area and photo backends through `create
 JPG/PNG originals up to 10 MiB (shown as 10 MB) compress to at most 1 MiB using the existing helper and upload to private `inquiry photos` storage on Next.
 Zero photos needs no file upload, but an existing session may need renewal. Back preserves state; refresh loses it.
 Failed uploads are retryable, successful uploads are reused, and removed photos are excluded.
-Step 3 shows the review/edit screen and opens confirmation. Sending remains unavailable;
-SSPMW-53 owns final confirmation/Thanks, and connecting review to the submission API remains pending.
-The SSPMW-70 backend now verifies uploads and saves the inquiry plus its retained photo
-links in one transaction. A photo conflict rolls the inquiry back; removed photos never
-appear in the saved set. The page currently stops at review and confirmation without submitting.
+Step 3 shows the review/edit screen and opens the integrated submission confirmation.
+After confirmation, the page posts the retained details, honeypot, photo session and uploaded
+photos to `POST /api/estimates`. The SSPMW-70 backend verifies uploads and saves the inquiry plus
+its retained photo links in one transaction. A photo conflict rolls the inquiry back; removed
+photos never appear in the saved set.
 
 `useEstimatePhotos().uploadPhotos()` returns `{ photoSession: { token, expiresAt } | null, photos: [{ id, storagePath, receipt }] }`.
 Final submission uses `prepareSubmission` to verify live capabilities and stored bytes,
@@ -247,9 +249,10 @@ which returns the original INQ number without creating rows or sending emails ag
 submissions always require live photo capabilities; expiration never authorizes a new write.
 Sessions last 24 hours; renewal preserves identity for seven days after expiry and reuploads retained files. After that, start a new request.
 Photo requests time out after 30 seconds. Owner-only `GET /api/inquiry-photos/:photoId/view-url` returns five-minute signed views; SSPMW-95 protects the submit route, and its file checks are connected to the photo backend.
-The page retains `{ details, spamCheck, photoSession, photos }` for the later review/submission flow.
-SSPMW-44 must send `spamCheck.pmw_extra` with the final request through `POST /api/estimates`.
-Both server entry points provide `estimateSubmit`; the database saves server-approved service-area membership.
+The page retains `{ details, spamCheck, photoSession, photos }` through review and submission.
+It sends `spamCheck.pmw_extra` with the final request; the server honeypot middleware consumes
+that field before applying the shared submission schema. Both server entry points provide
+`estimateSubmit`; the database saves server-approved service-area membership.
 
 - Preview: `/dev/estimate-photos` on Vite (development-only; Next uploads to the configured API/storage, but submits no inquiry).
 - Browser checks: `npx playwright test e2e/estimate-photos.spec.ts --project=chromium` (desktop/phone, real compression, mocked uploads).
@@ -283,7 +286,7 @@ overlapping cleanup runs, and reports failures through its Actions run status.
 The cleanup checks `inquiry_photos` before selecting expired objects for deletion;
 attached and still-claimable uploads are retained. No live cleanup is needed to test this change.
 
-### Estimate review and editing (SSPMW-44 / SSPMW-50)
+### Estimate review, submission and Thanks (SSPMW-44 / SSPMW-50 / SSPMW-53 / SSPMW-60)
 
 After optional photos finish uploading, Step 3 shows contact details (including text
 permission), service address/city, item, the readable problem option, description,
@@ -295,11 +298,12 @@ Edit buttons open the existing details/photo step and focus the selected section
 text permission, the hidden spam check and selected photos remain intact. Unchanged
 photos are not uploaded again; removing/replacing photos refreshes the photo handoff.
 
-**Submit request** opens the shared modal. Cancel, Escape and Close return to review
-with data kept. The dialog clearly states that nothing has been submitted and its
-final send button is disabled. SSPMW-53 can connect its confirmation/Thanks flow using
-the retained `EstimateRequestHandoff` shape `{ details, spamCheck, photoSession, photos }`.
-Opening confirmation does not mark the request submitted or disable the leave guard.
+**Submit request** opens the shared confirmation dialog. Cancel, Escape, Close and
+backdrop click dismiss it without sending; all entered details and selected photos remain.
+After confirmation, the button shows **Sending…** and duplicate requests and dismissal
+are prevented. HTTP and network errors appear in the dialog; the customer can retry the
+same payload, which reuses its submission ID. The page shows success only after a valid
+server response confirms `POST /api/estimates`.
 
 Scope and dependencies:
 
@@ -307,17 +311,26 @@ Scope and dependencies:
   dropdown and shared labels. Options are Google, Referral, Social media, Yelp and
   Other. Step 3 displays the selected label and supports editing it while retaining
   other fields/photos. Shared client/server validation rejects unsupported values.
-- SSPMW-70/PR #66 is not a dependency of SSPMW-44. This branch adds no final-save
-  API, email wiring, database migration, submission retry logic or Thanks screen.
-  Those acceptance checks belong to their owning stories.
-- Existing SSPMW-64 leave protection remains active across review, editing and the
-  confirmation preview. The future successful-submit flow must call `markSubmitted()`
-  only after the server confirms success.
+- On confirmed submission, Step 4 displays a personalized **Thanks, {first name}!**
+  message (or **Thanks!** when no first name is available). **Start another request**
+  clears form fields, honeypot, local photo selections/previews, photo session and
+  submission state. Previously uploaded but unattached photos follow the cleanup policy.
+  **Return home** navigates normally without the unfinished-request leave guard.
+- SSPMW-64 leave protection remains active through review, editing, confirmation and
+  failed submissions. The page calls `markSubmitted()` only after the server confirms
+  success, which disables the leave warning before the customer navigates.
 
-Unit tests cover the summary, edit/return, field/service-area errors, photo replacement,
-lead-source retention, and confirmation cancellation without submitting anything.
-Browser coverage: `e2e/estimate-photos.spec.ts`, `e2e/estimate-leave-guard.spec.ts`, and
-`e2e/estimate-review-confirmation.spec.ts`, with desktop/phone screenshots in `test-results/`.
+Relevant tests:
+
+```bash
+npm run test --workspace=client -- src/pages/EstimateRequestPage.test.tsx src/components/estimate/EstimateSubmission.test.tsx
+npx playwright test e2e/estimate-review-confirmation.spec.ts --project=chromium
+npx playwright test e2e/estimate-leave-guard.spec.ts --project=chromium
+```
+
+The unit and browser tests cover cancellation, pending dismissal, errors/retry, duplicate
+prevention, reset, and navigation after success. The Playwright specs exercise desktop and
+phone widths and save screenshots in `test-results/`.
 
 ### Lead source collection and handoff (SSPMW-92 / SSPMW-87)
 
@@ -345,11 +358,11 @@ form's `onContinue(details, spamCheck)` includes the selected value unchanged in
 `details`. The page retains it through the service-area check, photos, and Back
 navigation. The endpoint only validates; it does not save an inquiry.
 
-**Integration status:** Step 3 now displays the source label and preserves edits.
-SSPMW-44 carries `details.lead_source` into Step 3, displays the shared
-`leadSourceOptions` label, and tests retention when editing and navigating between steps.
-Connecting final submission to the API below remains pending. SSPMW-70 now revalidates the source
-and inserts it into `public.inquiries.lead_source`. Backend tests cover rejection of
+**Integration status:** Step 3 displays the source label and preserves edits.
+The estimate page carries `details.lead_source` into Step 3 and the final submission,
+displays the shared `leadSourceOptions` label, and tests retention when editing and
+navigating between steps. SSPMW-70 revalidates the source and inserts it into
+`public.inquiries.lead_source`. Backend tests cover rejection of
 tampered/missing sources; the database tests cover all five stored source values.
 SSPMW-92 remains pending review, integrated UI verification, or an approved scope change.
 
@@ -358,8 +371,8 @@ selection, missing-selection error, correction, checking/disabled state, server
 field error, network failure and retry, and successful validation with the source
 retained after going to photos and back. Check that an edited source survives
 another trip through photos and Back navigation. Continuing with zero photos opens
-review with "No photos selected." Submit opens confirmation without sending the
-request. Capture desktop and phone screenshots for the PR.
+review with "No photos selected." Submit, retry and confirm a successful request.
+Capture desktop and phone screenshots for the PR.
 
 ### Leaving an unfinished estimate (SSPMW-64 / SSPMW-69)
 
@@ -383,14 +396,14 @@ App route tree supports `useBlocker`. Tests mounting the estimate page must like
 use a data router, such as `createMemoryRouter`.
 
 `useEstimateLeaveGuard(hasData)` returns `{ blocker, markSubmitted, startNewRequest }`.
-SSPMW-53/70 must call `markSubmitted()` only after confirmed server submission,
-before navigating to Thanks. It permits immediate navigation and disables both
-warnings. A new request must clear the old draft/photos and call `startNewRequest()`
-if reusing the same mounted page. The current photo handoff is not submission and
-remains protected. The success/reset contract is covered in hook tests; wiring it
-into the real submission flow remains pending SSPMW-53/70.
+The estimate page calls `markSubmitted()` only after confirmed server submission,
+before navigating away from the personalized Thanks page. This permits immediate
+navigation and disables both warnings. Starting another request clears the old
+draft/photos and calls `startNewRequest()` on the mounted page. The photo handoff,
+review and failed submissions remain protected.
 
-Browser coverage: `npx playwright test e2e/estimate-leave-guard.spec.ts --project=chromium`.
+Browser coverage: `npx playwright test e2e/estimate-leave-guard.spec.ts --project=chromium`
+and `npx playwright test e2e/estimate-review-confirmation.spec.ts --project=chromium`.
 The spec captures desktop and phone versions of the dialog in `test-results/`.
 
 ## Final estimate submission (SSPMW-70 / SSPMW-75 / SSPMW-77 / SSPMW-80)
@@ -494,12 +507,12 @@ only their own test rows, and leave normal number-sequence gaps. A missing URL f
 explicit command; ordinary `npm test` skips this suite when no URL is provided. CI runs
 it after the existing RLS and seed checks.
 
-Manual acceptance still requires a test request on dev/staging: confirm one New inquiry,
+Manual backend acceptance still requires a test request on dev/staging: confirm one New inquiry,
 its source and photos through an owner signed view; verify both emails arrive. Repeat
 with Resend forced to fail and confirm 201 plus the saved inquiry and sanitized logs.
 Retry the original request and confirm the same INQ number with no duplicate inquiry or
-emails. The current `/estimate` page does not yet submit; SSPMW-44 owns the review screen
-and its success/error presentation, including desktop/phone screenshots.
+emails. The `/estimate` page now submits through the API and presents confirmation,
+error/retry and success states; verify these in the browser as part of UI acceptance.
 
 ### Customer receipt (SSPMW-197 / SSPMW-201)
 
@@ -817,6 +830,42 @@ These development-only previews simulate the sending and result states without
 saving or emailing messages. Leave the value empty to use the API.
 Production builds always use the API, even if a stub is configured.
 
+## Testimonials preview
+
+For local screenshots, set `VITE_TESTIMONIALS_STUB=success` in
+`client/.env.development.local`, restart `npm run dev:client`, and open
+`/testimonials`. Three sample cards show five stars, four stars, and five outlined
+stars labeled "Not rated". Submitting the form simulates sending and success without calling the
+API or saving a database row. Use `failure` to preview a failed submission.
+
+Remove the value and restart Vite to use the real API again. Production builds
+always use the API and exclude these sample cards.
+Before running browser tests, stop any preview-enabled Vite server so Playwright
+can start its own server with the preview disabled.
+
+### Public testimonial protections
+
+- `GET /api/public/testimonials` returns at most the newest 50 approved records
+  with publish permission, ordered by submission time and ID. Older records are
+  retained in the database but are not returned by this endpoint. Pagination is
+  not implemented.
+- List reads allow 60 requests per visitor per minute; submissions retain their
+  separate limit of five per visitor per minute. Over-limit requests receive
+  HTTP 429, a friendly message, `Retry-After`, and `Cache-Control: no-store`,
+  without calling the testimonial database backend.
+- The form sends the off-screen `pmw_extra` honeypot. It is excluded from keyboard
+  and screen-reader navigation and marked `autocomplete="off"`. A filled trap gets the
+  normal-looking success reply, but nothing is saved. Empty or omitted traps
+  proceed to validation; the field is removed before validation and never saved.
+  Logs record only a generic dropped-submission message, without customer data.
+
+These protections reuse the estimate form's rate limiter and honeypot middleware.
+IPv4 addresses count individually; IPv6 visitors count by /64 network. Counters
+live in each server instance's memory, reset on restart, and are separate across
+instances. The existing `TRUST_PROXY_HOPS` setting must match the hosting proxy
+so requests are counted against the visitor's address. The honeypot catches bots
+that fill hidden fields; scripts that omit it still face the submission limit.
+
 ## Workflow
 
 1. Pull the latest `main`, then create a branch named after the Jira key: `SSPMW-123-short-description`.
@@ -970,6 +1019,7 @@ A repository admin must mark both job checks as required under the `main`
 branch protection rule (or repository ruleset) before a failing test can
 prevent merging. Use the exact check names above after an initial PR run.
 
+<<<<<<< HEAD
 ### Customer profile (SSPMW-350 / SSPMW-357 / SSPMW-358)
 
 Owners can open `/portal/customers/<customer UUID>` directly. K1 (SSPMW-338)
@@ -1041,3 +1091,25 @@ and phone widths, including long contact fields and note bodies; there should be
 no horizontal page scrolling. Confirm the missing-customer state with an unused
 UUID. Exercise a fixture with completed jobs to check counts, last visit and the
 Repeat badge; the unchanged default seed deliberately has no completed visits.
+=======
+## Job number sequence (SSPMW-330)
+
+Jobs receive `J-` numbers from the existing `job_number_seq`; a check constraint
+enforces the `J-` followed by digits format, the unique constraint rejects duplicates,
+and a trigger prevents changing a number after assignment. Valid explicit numbers remain
+available for seed data. Database integration tests cover automatic and concurrent
+assignment on separate Postgres connections, format validation, duplicate rejection,
+cancellation, immutability and no reuse after deletion. Tests clean up their jobs and
+customers; sequence gaps are expected.
+
+Run against local Supabase after applying migrations. Set
+`JOB_NUMBER_TEST_DATABASE_URL` in your shell to
+`postgresql://postgres:postgres@127.0.0.1:54322/postgres`, then run:
+
+```bash
+npm run test:job-number-db
+```
+
+The test refuses hosted Supabase and non-local hosts or ports. CI runs it in the local
+Supabase RLS job.
+>>>>>>> origin/main
