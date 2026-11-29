@@ -67,18 +67,19 @@ jobs and local development commands are unchanged.
 
 Copy `server/.env.example` to `server/.env`. Never commit `.env` files or keys.
 
-| Variable                    | Purpose                                                                                     |
-| --------------------------- | ------------------------------------------------------------------------------------------- |
-| `PORT`                      | API port (default 3001)                                                                     |
-| `NODE_ENV`                  | `development` locally                                                                       |
-| `CLIENT_ORIGINS`            | Comma-separated origins allowed by CORS (the client, `http://localhost:5173` locally)       |
-| `SUPABASE_URL`              | Supabase API URL. For local development, use the URL from `npx supabase status`             |
-| `SUPABASE_PUBLISHABLE_KEY`  | Supabase publishable (anon) key                                                             |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key. Server only: never use it in `client/` or send it to the browser |
-| `SEED_DATABASE_URL`         | Database `npm run db:seed` writes to. Holds a password, so keep it only in `server/.env`    |
-| `SEED_ALLOWED_PROJECT_REFS` | Dev and staging Supabase project refs the seed may run against (comma-separated)            |
-| `SEED_BLOCKED_PROJECT_REFS` | Production project refs. The seed always refuses these, even if they are also allowed       |
-| `SEED_TEST_DATABASE_URL`    | Local database for `npm run test:seed`. Its changes are rolled back. Leave blank to skip it |
+| Variable                       | Purpose                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------- |
+| `PORT`                         | API port (default 3001)                                                                     |
+| `NODE_ENV`                     | `development` locally                                                                       |
+| `CLIENT_ORIGINS`               | Comma-separated origins allowed by CORS (the client, `http://localhost:5173` locally)       |
+| `SUPABASE_URL`                 | Supabase API URL. For local development, use the URL from `npx supabase status`             |
+| `SUPABASE_PUBLISHABLE_KEY`     | Supabase publishable (anon) key                                                             |
+| `SUPABASE_SERVICE_ROLE_KEY`    | Supabase service role key. Server only: never use it in `client/` or send it to the browser |
+| `SEED_DATABASE_URL`            | Database `npm run db:seed` writes to. Holds a password, so keep it only in `server/.env`    |
+| `SEED_ALLOWED_PROJECT_REFS`    | Dev and staging Supabase project refs the seed may run against (comma-separated)            |
+| `SEED_BLOCKED_PROJECT_REFS`    | Production project refs. The seed always refuses these, even if they are also allowed       |
+| `SEED_TEST_DATABASE_URL`       | Local database for `npm run test:seed`. Its changes are rolled back. Leave blank to skip it |
+| `JOB_NUMBER_TEST_DATABASE_URL` | Local PostgreSQL database for `npm run test:job-number-db`                                  |
 
 ### Client (`client/.env`)
 
@@ -891,7 +892,7 @@ customers; sequence gaps are expected.
 
 Run against local Supabase after applying migrations. Set
 `JOB_NUMBER_TEST_DATABASE_URL` in your shell to
-`postgresql://postgres:<local-password>@127.0.0.1:54322/postgres`, then run:
+`postgresql://postgres:postgres@127.0.0.1:54322/postgres`, then run:
 
 ```bash
 npm run test:job-number-db
