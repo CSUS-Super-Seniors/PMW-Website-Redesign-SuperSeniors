@@ -90,6 +90,18 @@ Copy `client/.env.example` to `client/.env`. Only variables that start with `VIT
 | `VITE_SUPABASE_URL`             | Supabase API URL. Locally, use the URL from `npx supabase status`         |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key. Locally, use the one from `npx supabase status` |
 
+## Home page (SSPMW-225)
+
+Home shares service content with Services and loads cities and published recent work
+through `/api/service-cities` and `/api/public/gallery/recent`.
+
+Requires `supabase/migrations/20261129030314_public_home_gallery.sql`.
+
+Gallery publishing must copy approved photos to `gallery` at `media/<job_media UUID>.<extension>`,
+then set `gallery_storage_path` and `in_gallery`. Keep the original `storage_path` private.
+Use `gallery_caption` for an approved public description (200 characters max), without
+customer names, addresses or job numbers.
+
 ## Estimate request Step 1 validation (SSPMW-297)
 
 `@pmw/validation` provides the shared Step 1 schema, issue options, TypeScript types, and error
@@ -718,7 +730,19 @@ Code that needs "this person's customer record, or a new one" calls `matchOrCrea
 5. Commit the migration file and open a pull request.
 6. Optional: `npm run db:reset` to check the schema rebuilds cleanly from every migration. This deletes your local data.
 
+Give new migrations a timestamp later than the newest on `main`; never rename one
+already applied to a shared database. The Supabase GitHub integration deploys migrations
+automatically on merge to `main`.
+
 If a migration changes a table that `supabase/seed.sql` fills (customers, customer_notes, inquiries, jobs, job_steps), update the seed in the same pull request. `db:reset` runs it after the migrations.
+
+Every migration that creates a table, view, sequence or function must also grant access to it. The hosted Supabase projects don't grant new objects to the API roles automatically, but local Supabase does, so a missing grant works locally and then returns 403 `permission denied for table ...` on the hosted project.
+
+- Tables: enable row level security and add policies, then grant `authenticated` and `service_role` only the operations they use. `anon` never inserts, updates or deletes, and only reads tables that have an anon read policy (use column grants when some columns are private).
+- Views: select only.
+- Sequences: `usage, select` for each role that inserts into the table.
+- Functions: `revoke all ... from public`, then `grant execute` only to the roles that call it.
+- Add checks for the new grants to `supabase/tests` (see `data_api_grants.test.sql`). Test what a role can't do, because local Supabase lets every role do everything by default.
 
 ### Repeat customers (SSPMW-379)
 
