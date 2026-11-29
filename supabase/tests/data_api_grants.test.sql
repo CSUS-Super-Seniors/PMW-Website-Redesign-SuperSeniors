@@ -1,4 +1,4 @@
--- Data API grants from 20261129000000_grant_data_api_privileges.sql.
+-- Data API grants from 20261129020100_grant_data_api_privileges.sql.
 -- A local database starts with broad default grants, so the "can" checks
 -- below only catch a grant that gets removed. The "cannot" checks catch a
 -- grant that is too broad, locally and on a project without default grants.
