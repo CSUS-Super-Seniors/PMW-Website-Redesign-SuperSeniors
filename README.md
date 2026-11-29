@@ -90,71 +90,15 @@ Copy `client/.env.example` to `client/.env`. Only variables that start with `VIT
 
 ## Home page (SSPMW-225)
 
-Home uses the public layout and the same service content as Services
-(`client/src/config/services.ts`). The hero photo is a labeled placeholder until real
-brand photos arrive. Recent work never substitutes sample photos for published work.
+Home shares service content with Services and loads cities and published recent work
+through `/api/public/service-cities` and `/api/public/gallery/recent`.
 
-- Public `GET /api/public/service-cities` returns `{ cities: string[] }`, using only
-  active `service_cities` rows, using the same database-owned display order, validation
-  and deduplication as the Service Area page (SSPMW-234).
-- Public `GET /api/public/gallery/recent` returns `{ items: [{ id, beforeUrl, afterUrl, caption }] }`.
-  It shows up to three jobs with published photos, newest publication first, choosing
-  the latest published photo for each stage. Either URL can be null when only one stage
-  is published. The opaque `id` is a media UUID, never a job identifier.
-  The server passes `HOME_RECENT_WORK_LIMIT` into the RPC's `p_limit` parameter;
-  SQL does not maintain a separate copy of that limit.
-- Both reads use `Cache-Control: no-store` and query on each page visit or retry. A new
-  city, gallery publication or removal is reflected on the next fetch. They return 503
-  on backend failure; an empty successful response has its own state. Each Home section
-  loads and retries independently, and the estimate and call links remain usable.
-- Each route allows 60 requests per visitor per minute using the existing bounded,
-  proxy-aware rate limiter. The counters are separate per route and server instance.
-  Over-limit requests return 429, `Retry-After`, and `Cache-Control: no-store` without
-  querying the database.
-- The Express and Vercel entry points both install these readers. Apply migration
-  `20261129010121_public_home_gallery.sql` with the normal migration workflow before
-  using the gallery endpoint. This does not publish existing private files.
+Requires `supabase/migrations/20261129010121_public_home_gallery.sql`.
 
-### Gallery publishing handoff (SSPMW-264 / SSPMW-204)
-
-`job_media.storage_path` continues to identify the private original. Publishing must
-copy the approved photo into the **public `gallery` bucket**, using the anonymous key
-`media/<job_media UUID>.<extension>` (`jpg`, `jpeg`, `png`, `webp`, or `avif`). After the
-copy succeeds, set `gallery_storage_path` to that key and `in_gallery` to true in the
-same database update. The existing consent check belongs to the publishing flow.
-
-A database trigger sets `gallery_published_at` on publication or public-copy replacement;
-re-publishing an old upload makes it recent again. Removing an item sets `in_gallery`
-to false and the publishing flow removes its public copy. Home stops returning it on
-the next fetch, including when only one half of a pair remains published. Do not
-change `storage_path` to point to the public copy.
-
-The migration also revokes anonymous SELECT access to `job_media.storage_path`.
-The older published-row policy alone did not hide that column from direct REST
-queries. Other public column grants remain intact. The Gallery story (SSPMW-204)
-is still To Do and specifies public gallery copies; its implementation must not
-depend on reading private originals through the anonymous client.
-
-### Public captions and Figma copy
-
-Use `job_media.gallery_caption` for a short, owner-approved public description such as
-"Oak dining table, refinished". Publishing (SSPMW-264) must review this text alongside
-the public copy; it must contain no customer names, street addresses or job numbers.
-The optional caption is limited to 200 characters. Never populate it automatically
-from private job items, notes or filenames.
-
-Home uses the caption attached to the newest selected photo that has one. Legacy
-published photos without a caption keep the neutral "Furniture repaired and restored"
-fallback. The specific Figma captions are screenshot fixtures, not descriptions
-hard-coded against arbitrary real jobs. The hero label and photo-placeholder text
-also follow the supplied Figma Home frame.
-
-The server-only `recent_gallery_work()` RPC groups photos by job internally. It never
-returns customer data, job identifiers, private paths or filenames. Anonymous and
-authenticated clients cannot call this RPC directly. Legacy `in_gallery` flags with no
-public-copy path stay hidden until publishing supplies that path. Publishing/removal UI
-and the full Gallery page remain in their respective stories; Home's integration can be
-verified with test fixtures until those are ready.
+Gallery publishing must copy approved photos to `gallery` at `media/<job_media UUID>.<extension>`,
+then set `gallery_storage_path` and `in_gallery`. Keep the original `storage_path` private.
+Use `gallery_caption` for an approved public description (200 characters max), without
+customer names, addresses or job numbers.
 
 ## Estimate request Step 1 validation (SSPMW-297)
 
@@ -756,40 +700,6 @@ an "Add customer" button, so owners can reach the form from the Customers menu.
 
 The schema lives in `supabase/migrations` and is only changed through migration files in a pull request, never by hand in the Supabase dashboard. The `db:migrate` and `db:reset` scripts only touch the local database (`--local`).
 
-### Applying migrations to shared Supabase
-
-Merging a PR or deploying the application to Vercel does not apply database migrations.
-The checked-in CI tests migrations on a local test database. One designated deployer
-with access to the intended hosted Supabase project applies approved migrations from
-the latest `main`, first to dev/staging and then to production through the team's
-release process. Only one person should deploy migrations to a project at a time.
-
-For the installed Supabase CLI, link to the intended project, inspect its migration
-history, preview the pending SQL files, then apply them:
-
-```bash
-npx supabase login
-npx supabase link --project-ref <target-project-ref>
-npx supabase migration list --linked
-npx supabase db push --linked --dry-run
-npx supabase db push --linked
-```
-
-New migration timestamps must be unique and later than the newest migration on
-`main` and the current branch. Recheck immediately before merge/deployment.
-Do not use `--include-all` to bypass ordering, or rename an already-applied shared
-migration. Never reset or seed production to apply a schema change.
-
-Recorded setup ownership: Daniel Kirby owns the development project/migration-workflow
-setup ([SSPMW-26](https://csus-super-seniors.atlassian.net/browse/SSPMW-26),
-[SSPMW-35](https://csus-super-seniors.atlassian.net/browse/SSPMW-35)); Devin Yohey owns
-staging Supabase and Vercel setup, including initial staging migrations
-([SSPMW-227](https://csus-super-seniors.atlassian.net/browse/SSPMW-227)).
-These tickets do not name an ongoing production migration operator, and the
-[production launch ticket SSPMW-365](https://csus-super-seniors.atlassian.net/browse/SSPMW-365)
-is currently unassigned. Confirm the designated deployer for each release with the
-environment owner.
-
 ### Local Supabase values for `server/.env`
 
 After `npm run db:start`, run `npx supabase status`. It prints the local API URL (`http://127.0.0.1:54321`) and both keys. Copy them into `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SERVICE_ROLE_KEY`. Local Auth redirects go to `http://localhost:5173`, the client dev server, and password reset links open `/staff/reset-password`.
@@ -817,6 +727,10 @@ Code that needs "this person's customer record, or a new one" calls `matchOrCrea
 4. `npm run db:migrate` to apply it to your local database. Your local data is kept.
 5. Commit the migration file and open a pull request.
 6. Optional: `npm run db:reset` to check the schema rebuilds cleanly from every migration. This deletes your local data.
+
+Give new migrations a timestamp later than the newest on `main`; never rename one
+already applied to a shared database. Check the project's Supabase GitHub integration
+to see whether deployment is automatic.
 
 If a migration changes a table that `supabase/seed.sql` fills (customers, customer_notes, inquiries, jobs, job_steps), update the seed in the same pull request. `db:reset` runs it after the migrations.
 
