@@ -331,10 +331,9 @@ function TestimonialForm({
           <Input
             id="testimonial-city"
             name="city"
-            label="City"
+            label="City (optional)"
             placeholder="Sacramento"
             autoComplete="address-level2"
-            required
             maxLength={100}
             value={city}
             onChange={(event) => setCity(event.target.value)}

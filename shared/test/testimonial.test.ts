@@ -33,14 +33,27 @@ describe('testimonial submission contract', () => {
       expect(mapTestimonialErrors(result.error).fieldErrors.body).toContain('500 characters');
   });
 
-  it.each(['city', 'service'] as const)('requires a nonblank %s', (field) => {
+  it.each([undefined, '', ' \t '])('accepts an optional city of %j', (city) => {
+    expect(testimonialSubmissionSchema.parse({ ...valid, city }).city).toBe('');
+  });
+
+  it('keeps the city length limit and rejects nontext values', () => {
+    expect(testimonialSubmissionSchema.safeParse({ ...valid, city: 'x'.repeat(100) }).success).toBe(
+      true,
+    );
+    for (const city of [null, 42, false, 'x'.repeat(101)]) {
+      const result = testimonialSubmissionSchema.safeParse({ ...valid, city });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(mapTestimonialErrors(result.error).fieldErrors.city).toBeTruthy();
+    }
+  });
+
+  it('requires a nonblank service', () => {
     for (const value of [undefined, null, '', ' \t ']) {
-      const result = testimonialSubmissionSchema.safeParse({ ...valid, [field]: value });
+      const result = testimonialSubmissionSchema.safeParse({ ...valid, service: value });
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(mapTestimonialErrors(result.error).fieldErrors[field]).toBe(
-          field === 'city' ? 'City is required.' : 'Service is required.',
-        );
+        expect(mapTestimonialErrors(result.error).fieldErrors.service).toBe('Service is required.');
       }
     }
   });

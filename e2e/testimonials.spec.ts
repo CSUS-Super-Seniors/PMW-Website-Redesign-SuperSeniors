@@ -79,7 +79,9 @@ for (const width of [1440, 390]) {
       page.getByRole('img', { name: 'Not rated', exact: true }).locator('svg[fill="none"]'),
     ).toHaveCount(5);
     await expect(page.locator('main [role="img"]')).toHaveCount(3);
-    await expect(page.getByLabel('City', { exact: true })).toHaveAttribute('required');
+    await expect(page.getByLabel('City (optional)', { exact: true })).not.toHaveAttribute(
+      'required',
+    );
     await expect(page.getByLabel('Service', { exact: true })).toHaveAttribute('required');
     const consent =
       width === 1440
@@ -97,14 +99,20 @@ for (const width of [1440, 390]) {
     await expect(page.getByText('Full name is required.', { exact: true })).toBeVisible();
     await expect(page.getByText('Email address is required.', { exact: true })).toBeVisible();
     await expect(page.getByText('Your testimonial is required.', { exact: true })).toBeVisible();
-    await expect(page.getByText('City is required.', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('City (optional)', { exact: true })).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
     await expect(page.getByText('Service is required.', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Permission to publish is required.', { exact: true }),
+    ).toBeVisible();
+    await expect(page.locator('form [aria-invalid="true"]')).toHaveCount(5);
     expect(submissions).toHaveLength(0);
     await capture(page, testInfo, 'required-errors', width);
 
     await page.getByLabel('Full name').fill('Alex');
     await page.getByLabel('Email address').fill('alex@example.com');
-    await page.getByLabel('City', { exact: true }).fill(' Carmichael ');
     await page.getByLabel('Service', { exact: true }).fill(' Refinishing ');
     await page.getByRole('checkbox', { name: consent, exact: true }).check();
     await page.getByLabel('Your testimonial').fill('x'.repeat(501));
@@ -135,13 +143,13 @@ for (const width of [1440, 390]) {
     ).toBeVisible();
     expect(submissions).toHaveLength(3);
     expect(submissions[2]).toMatchObject({
-      city: 'Carmichael',
+      city: '',
       service: 'Refinishing',
       body: 'Great work.',
       can_publish: true,
     });
     await expect(page.getByLabel('Full name')).toHaveValue('');
-    await expect(page.getByLabel('City', { exact: true })).toHaveValue('');
+    await expect(page.getByLabel('City (optional)', { exact: true })).toHaveValue('');
     await expect(page.getByLabel('Service', { exact: true })).toHaveValue('');
     await expect(page.getByLabel('Your testimonial')).toHaveValue('');
     await expect(page.getByRole('checkbox', { name: consent, exact: true })).not.toBeChecked();

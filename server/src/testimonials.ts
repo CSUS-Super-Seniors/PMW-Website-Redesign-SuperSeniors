@@ -28,7 +28,7 @@ export function createTestimonialsBackend(
       const { error } = await client.from('testimonials').insert({
         name: input.name,
         email: input.email,
-        city: input.city,
+        city: input.city || null,
         service: input.service,
         body: input.body,
         can_publish: input.can_publish,

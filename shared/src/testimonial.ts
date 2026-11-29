@@ -18,10 +18,10 @@ export const testimonialSubmissionSchema = z.strictObject({
     .max(254, 'Email must be 254 characters or fewer.')
     .pipe(z.email('Enter a valid email address.')),
   city: z
-    .string({ error: 'City is required.' })
+    .string({ error: 'Enter a valid city.' })
     .trim()
-    .min(1, 'City is required.')
-    .max(100, 'City must be 100 characters or fewer.'),
+    .max(100, 'City must be 100 characters or fewer.')
+    .default(''),
   service: z
     .string({ error: 'Service is required.' })
     .trim()
@@ -38,7 +38,7 @@ export const testimonialSubmissionSchema = z.strictObject({
 
 export type TestimonialSubmissionInput = z.input<typeof testimonialSubmissionSchema>;
 export type TestimonialSubmission = z.output<typeof testimonialSubmissionSchema>;
-export type TestimonialSubmissionRequest = TestimonialSubmission & {
+export type TestimonialSubmissionRequest = TestimonialSubmissionInput & {
   [TESTIMONIAL_HONEYPOT_FIELD]?: string;
 };
 export type TestimonialFieldErrors = Partial<Record<keyof TestimonialSubmissionInput, string>>;

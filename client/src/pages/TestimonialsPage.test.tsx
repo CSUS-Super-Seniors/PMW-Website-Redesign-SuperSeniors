@@ -35,7 +35,7 @@ function renderPage(
 }
 
 async function fillCityAndService(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText('City'), ' Carmichael ');
+  await user.type(screen.getByLabelText('City (optional)'), ' Carmichael ');
   await user.type(screen.getByLabelText('Service'), ' Refinishing ');
 }
 
@@ -91,9 +91,9 @@ describe('TestimonialsPage', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Submit testimonial' }));
     expect(await screen.findByText('Full name is required.')).toBeInTheDocument();
     expect(screen.getByText('Email address is required.')).toBeInTheDocument();
-    expect(screen.getByText('City is required.')).toBeInTheDocument();
+    expect(screen.queryByText('City is required.')).not.toBeInTheDocument();
     expect(screen.getByText('Service is required.')).toBeInTheDocument();
-    expect(screen.getByLabelText('City')).toBeRequired();
+    expect(screen.getByLabelText('City (optional)')).not.toBeRequired();
     expect(screen.getByLabelText('Service')).toBeRequired();
     expect(screen.getByText('Your testimonial is required.')).toBeInTheDocument();
     expect(screen.getByText('Permission to publish is required.')).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe('TestimonialsPage', () => {
     await user.click(screen.getByRole('button', { name: 'Submit testimonial' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not be submitted/);
     expect(screen.getByLabelText('Full name')).toHaveValue('Alex');
-    expect(screen.getByLabelText('City')).toHaveValue(' Carmichael ');
+    expect(screen.getByLabelText('City (optional)')).toHaveValue(' Carmichael ');
     expect(screen.getByLabelText('Service')).toHaveValue(' Refinishing ');
     expect(screen.getByLabelText(/You may publish my testimonial/)).toBeChecked();
   });
@@ -253,7 +253,7 @@ describe('TestimonialsPage', () => {
     await waitFor(() => expect(send).toHaveBeenCalledOnce());
   });
 
-  it.each(['City', 'Service'] as const)(
+  it.each(['Service'] as const)(
     'blocks submission and focuses a whitespace-only %s',
     async (label) => {
       const send = vi.fn(async () => {});
@@ -275,11 +275,28 @@ describe('TestimonialsPage', () => {
     },
   );
 
-  it('trims required city and service and clears them after success', async () => {
+  it.each(['', '   '])('submits successfully with an optional city of %j', async (city) => {
     const send = vi.fn(async () => {});
     renderPage({ sendTestimonial: send });
     const user = userEvent.setup();
-    expect(screen.getByLabelText('City')).toBeRequired();
+    await user.type(screen.getByLabelText('Full name'), 'Alex');
+    await user.type(screen.getByLabelText('Email address'), 'alex@example.com');
+    fireEvent.change(screen.getByLabelText('City (optional)'), { target: { value: city } });
+    await user.type(screen.getByLabelText('Service'), 'Refinishing');
+    await user.type(screen.getByLabelText('Your testimonial'), 'Great work.');
+    await user.click(screen.getByLabelText(/You may publish my testimonial/));
+    await user.click(screen.getByRole('button', { name: 'Submit testimonial' }));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ city: '' })),
+    );
+    expect(await screen.findByText('Thank you. Your testimonial was sent.')).toBeInTheDocument();
+  });
+
+  it('trims optional city and required service and clears them after success', async () => {
+    const send = vi.fn(async () => {});
+    renderPage({ sendTestimonial: send });
+    const user = userEvent.setup();
+    expect(screen.getByLabelText('City (optional)')).not.toBeRequired();
     expect(screen.getByLabelText('Service')).toBeRequired();
     await user.type(screen.getByLabelText('Full name'), 'Alex');
     await user.type(screen.getByLabelText('Email address'), 'alex@example.com');
@@ -292,7 +309,7 @@ describe('TestimonialsPage', () => {
         expect.objectContaining({ city: 'Carmichael', service: 'Refinishing' }),
       ),
     );
-    expect(screen.getByLabelText('City')).toHaveValue('');
+    expect(screen.getByLabelText('City (optional)')).toHaveValue('');
     expect(screen.getByLabelText('Service')).toHaveValue('');
   });
 });

@@ -136,25 +136,32 @@ describe('public testimonial API', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it.each(['city', 'service'] as const)(
-    'rejects missing or blank %s without saving',
-    async (field) => {
-      const submit = vi.fn();
-      const app = createApp(config, auth, undefined, {
-        testimonials: { submit, listApproved: async () => [] },
-      });
-      for (const value of [undefined, null, '', ' \t ']) {
-        const response = await request(app)
-          .post('/api/public/testimonials')
-          .send({ ...valid, [field]: value })
-          .expect(400);
-        expect(response.body.fieldErrors[field]).toBe(
-          field === 'city' ? 'City is required.' : 'Service is required.',
-        );
-      }
-      expect(submit).not.toHaveBeenCalled();
-    },
-  );
+  it.each([undefined, '', ' \t '])('accepts a missing or blank city: %j', async (city) => {
+    const submit = vi.fn(async () => {});
+    const app = createApp(config, auth, undefined, {
+      testimonials: { submit, listApproved: async () => [] },
+    });
+    await request(app)
+      .post('/api/public/testimonials')
+      .send({ ...valid, city })
+      .expect(201);
+    expect(submit).toHaveBeenCalledExactlyOnceWith({ ...valid, city: '', photo_contact_ok: false });
+  });
+
+  it('rejects missing or blank service without saving', async () => {
+    const submit = vi.fn();
+    const app = createApp(config, auth, undefined, {
+      testimonials: { submit, listApproved: async () => [] },
+    });
+    for (const value of [undefined, null, '', ' \t ']) {
+      const response = await request(app)
+        .post('/api/public/testimonials')
+        .send({ ...valid, service: value })
+        .expect(400);
+      expect(response.body.fieldErrors.service).toBe('Service is required.');
+    }
+    expect(submit).not.toHaveBeenCalled();
+  });
 
   it('trims city and service before saving', async () => {
     const submit = vi.fn(async () => {});
@@ -249,5 +256,13 @@ describe('public testimonial API', () => {
       photo_contact_ok: true,
       status: 'pending',
     });
+  });
+
+  it('database adapter stores an omitted city as null', async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    const from = vi.fn().mockReturnValue({ insert });
+    const backend = createTestimonialsBackend({ from } as unknown as Pick<SupabaseClient, 'from'>);
+    await backend.submit({ ...valid, city: '', photo_contact_ok: false });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ city: null, status: 'pending' }));
   });
 });
