@@ -6,11 +6,13 @@ import { createContactBackend } from './contact.js';
 import { createAcceptInquiryBackend } from './acceptInquiry.js';
 import { createCustomerBackend } from './createCustomer.js';
 import { createServiceAreaBackend } from './serviceArea.js';
+import { createPublicHomeBackend } from './publicHome.js';
 import { createEstimatePhotosBackend } from './estimatePhotos.js';
 import { createInquiryBackend } from './inquiries.js';
 import { createJobBackend } from './jobs.js';
 import { createStaffBackend } from './staff.js';
 import { createStaffInviteBackend } from './staffInvite.js';
+import { createCustomerListBackend } from './customers.js';
 import { warnIfOwnerNoticeUnavailable } from './ownerNoticeEmail.js';
 import {
   createEstimateSubmissionBackend,
@@ -34,6 +36,7 @@ try {
   const photos = createEstimatePhotosBackend(supabase, config.supabaseServiceRoleKey);
   const serviceArea = createServiceAreaBackend(supabase);
   const server = createApp(config, createAuthBackend(config, supabase), contact, {
+    publicHome: createPublicHomeBackend(supabase),
     serviceArea,
     photos,
     inquiries: createInquiryBackend(supabase),
@@ -50,6 +53,7 @@ try {
     staffInvite: createStaffInviteBackend(supabase, {
       ownerPortalOrigin: config.ownerPortalOrigin,
     }),
+    customers: createCustomerListBackend(supabase),
     jobCreate: createJobCreateBackend(supabase),
     testimonials: createTestimonialsBackend(supabase),
     jobs: createJobBackend(supabase),

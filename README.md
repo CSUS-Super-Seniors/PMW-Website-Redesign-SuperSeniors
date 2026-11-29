@@ -101,6 +101,18 @@ Copy `client/.env.example` to `client/.env`. Only variables that start with `VIT
 | `VITE_SUPABASE_URL`             | Supabase API URL. Locally, use the URL from `npx supabase status`         |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key. Locally, use the one from `npx supabase status` |
 
+## Home page (SSPMW-225)
+
+Home shares service content with Services and loads cities and published recent work
+through `/api/service-cities` and `/api/public/gallery/recent`.
+
+Requires `supabase/migrations/20261129030314_public_home_gallery.sql`.
+
+Gallery publishing must copy approved photos to `gallery` at `media/<job_media UUID>.<extension>`,
+then set `gallery_storage_path` and `in_gallery`. Keep the original `storage_path` private.
+Use `gallery_caption` for an approved public description (200 characters max), without
+customer names, addresses or job numbers.
+
 ## Estimate request Step 1 validation (SSPMW-297)
 
 `@pmw/validation` provides the shared Step 1 schema, issue options, TypeScript types, and error
@@ -671,6 +683,33 @@ Declined requests no longer appear in the estimate requests list (`GET /api/inqu
 total. There is no view of declined requests yet; a declined request can still be opened by its
 link.
 
+## Customer list (SSPMW-338)
+
+`/portal/customers` lists customers for owners, by last name. The search box matches part of a name
+(either order, any case) or, when the search is only phone characters, part of the phone number's
+digits, so `555-01` finds `(916) 555-0142`. Filters are the last job date range and the status (New or
+Repeat). The search, filters and page live in the URL, so a filtered list can be refreshed or shared.
+
+`GET /api/customers` (owners only) takes `page`, `pageSize` (10, 25 or 50), `search` (up to 100
+characters), `status` (`new` or `repeat`), and `from` / `to` (`YYYY-MM-DD`, last job date,
+inclusive). It answers `{ customers, total, page, pageSize }`, and 400 for anything else.
+
+The rules live in the database function `public.list_customers`
+(`supabase/migrations/20261129040000_list_customers.sql`):
+
+- Soft-deleted customers (`deleted_at` set) never appear.
+- **Jobs** counts jobs that are not cancelled. **Repeat** is two or more of them (K8, SSPMW-379);
+  anything less is **New**. Change it there and in `REPEAT_CUSTOMER_MIN_JOBS`
+  (`shared/src/customerList.ts`) together.
+- **Last job** is a job's completed date, else its scheduled date, else the day it was created, latest
+  across jobs that are not cancelled.
+- The function runs with the caller's rights, so Row Level Security applies: an employee or inactive
+  user calling it with their own token gets no rows. `supabase/tests/list_customers.test.sql` covers
+  this along with search, filters and paging.
+
+The sample data gives each customer one job, so every sample customer shows as New until more jobs
+are added.
+
 ## Adding a customer (SSPMW-363)
 
 `/portal/customers/new` (owners only) adds a customer who called, texted or came from Yelp, Google
@@ -694,8 +733,7 @@ see "Finding or creating a customer"): email ignoring case, then phone by its di
 save happen in one locked database call, so two saves of the same new person at the same moment
 leave one customer and the other gets the 409.
 
-Until the customer list (K1, SSPMW-338) is built, `/portal/customers` shows a short placeholder with
-an "Add customer" button, so owners can reach the form from the Customers menu.
+The customer list (`/portal/customers`, SSPMW-338) has an "Add customer" button that opens the form.
 
 ## Database
 
@@ -736,7 +774,7 @@ On **Staff accounts**, an owner chooses **Add employee** and enters a full name,
 | 429  | Supabase Auth's hourly email limit is used up                                            |
 | 503  | Supabase could not send the invite or save the profile                                   |
 
-Apply `20261129030000_grant_service_role_staff_profiles_insert.sql`. It grants the service role INSERT on `staff_profiles`, and `supabase/tests/staff_profiles_service_role.test.sql` checks that employees still cannot add staff. `npm run test:invite-flow` runs the whole flow against a local Supabase stack: the owner invites, the email arrives, its link opens Set password, the person saves a password, signs in and gets the chosen role. It also checks that employees and bad input are refused and send nothing. CI's **Staff invite flow test** job starts Supabase and runs it.
+Apply `20261129050000_grant_service_role_staff_profiles_insert.sql`. It grants the service role INSERT on `staff_profiles`, and `supabase/tests/staff_profiles_service_role.test.sql` checks that employees still cannot add staff. `npm run test:invite-flow` runs the whole flow against a local Supabase stack: the owner invites, the email arrives, its link opens Set password, the person saves a password, signs in and gets the chosen role. It also checks that employees and bad input are refused and send nothing. CI's **Staff invite flow test** job starts Supabase and runs it.
 
 ### Finding or creating a customer (SSPMW-385)
 
@@ -750,6 +788,10 @@ Code that needs "this person's customer record, or a new one" calls `matchOrCrea
 4. `npm run db:migrate` to apply it to your local database. Your local data is kept.
 5. Commit the migration file and open a pull request.
 6. Optional: `npm run db:reset` to check the schema rebuilds cleanly from every migration. This deletes your local data.
+
+Give new migrations a timestamp later than the newest on `main`; never rename one
+already applied to a shared database. The Supabase GitHub integration deploys migrations
+automatically on merge to `main`.
 
 If a migration changes a table that `supabase/seed.sql` fills (customers, customer_notes, inquiries, jobs, job_steps), update the seed in the same pull request. `db:reset` runs it after the migrations.
 

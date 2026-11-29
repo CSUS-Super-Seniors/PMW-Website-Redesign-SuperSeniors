@@ -16,6 +16,8 @@ import {
   staffInviteSchema,
   ESTIMATE_RATE_LIMIT_MESSAGE,
   SERVICE_AREA_RATE_LIMIT_MESSAGE,
+  RECENT_GALLERY_PATH,
+  recentGallerySchema,
   jobCreateSchema,
   mapJobCreateErrors,
   todayInBusinessZone,
@@ -31,6 +33,7 @@ import type { AuthBackend } from './supabase.js';
 import { requireOwner, requireStaff } from './auth.js';
 import type { StaffBackend } from './staff.js';
 import type { StaffInviteBackend } from './staffInvite.js';
+import { parseCustomerListQuery, type CustomerBackend } from './customers.js';
 import type { AcceptInquiryBackend } from './acceptInquiry.js';
 import type { CreateCustomerBackend } from './createCustomer.js';
 import {
@@ -45,6 +48,7 @@ import { parseJobListQuery, type JobBackend } from './jobs.js';
 import { notifyCustomerOfDecline, type DeclineEmailSender } from './declineEmail.js';
 import { rejectHoneypot } from './lib/honeypot.js';
 import { createRateLimiter } from './lib/rateLimit.js';
+import type { PublicHomeBackend } from './publicHome.js';
 import type { JobCreateBackend } from './jobCreate.js';
 import type { TestimonialsBackend } from './testimonials.js';
 
@@ -53,6 +57,7 @@ export const ESTIMATE_SUBMIT_PATH = '/api/estimates';
 
 /** Optional backends. Each route answers 503 or 501 when its backend is missing. */
 export interface AppOptions {
+  publicHome?: PublicHomeBackend;
   serviceArea?: ServiceAreaBackend;
   photos?: EstimatePhotosBackend;
   /** The SSPMW-70 handler that saves the inquiry. It only sees requests that pass. */
@@ -70,6 +75,8 @@ export interface AppOptions {
   jobCreate?: JobCreateBackend;
   /** Emails the customer when an owner declines their request (SSPMW-172, SSPMW-215). */
   declineEmail?: DeclineEmailSender;
+  /** Reads the owner's customer list (SSPMW-338). */
+  customers?: CustomerBackend;
   /** Saves a customer the owner adds by hand (SSPMW-363). */
   createCustomer?: CreateCustomerBackend;
   /** Reads the jobs list for staff (SSPMW-305). */
@@ -108,6 +115,7 @@ export function createApp(
   backend: AuthBackend,
   contact?: ContactBackend,
   {
+    publicHome,
     serviceArea,
     estimateSubmit,
     photos,
@@ -117,6 +125,7 @@ export function createApp(
     declineEmail,
     staff,
     staffInvite,
+    customers,
     testimonials,
     createCustomer: createCustomerBackend,
     jobs,
@@ -143,6 +152,26 @@ export function createApp(
       allowedHeaders: ['Authorization', 'Content-Type'],
     }),
   );
+  // Public reads run before staff authentication and never share its Supabase session.
+  app.use(
+    RECENT_GALLERY_PATH,
+    createRateLimiter({
+      max: 60,
+      windowMs: 60_000,
+      maxVisitors: 10_000,
+      message: 'Too many requests. Please wait a minute and try again.',
+    }),
+  );
+  app.get(RECENT_GALLERY_PATH, async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      if (!publicHome) throw new Error('Public content unavailable');
+      res.json(recentGallerySchema.parse({ items: await publicHome.recentWork() }));
+    } catch {
+      console.error('Recent gallery work could not be loaded');
+      res.status(503).json({ error: 'We could not load our recent work. Please try again.' });
+    }
+  });
   // Share SSPMW-95's bounded, proxy-aware limiter with the photo endpoints.
   app.use(
     '/api/estimates/photos',
@@ -246,6 +275,7 @@ export function createApp(
         if (!serviceArea) throw new Error('Missing service area backend');
         res.json({ cities: await serviceArea.listActiveCities() });
       } catch {
+        console.error('Service cities could not be loaded');
         res
           .status(503)
           .json({ error: 'We could not load the cities we serve. Please try again or call us.' });
@@ -512,6 +542,34 @@ export function createApp(
       res.json({ ...result, page, pageSize });
     } catch {
       res.status(503).json({ error: 'Estimate requests are temporarily unavailable.' });
+    }
+  });
+  // Owner customer list with search, filters and paging (SSPMW-338). Employees are
+  // refused by requireOwner above, before any customer data is read.
+  api.get('/customers', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const query = parseCustomerListQuery(req.query);
+    if (!query.ok) {
+      res.status(400).json({ error: query.error });
+      return;
+    }
+    if (!customers) {
+      res.status(503).json({ error: 'Customers are temporarily unavailable.' });
+      return;
+    }
+    try {
+      const { page, pageSize, search, status, lastJobFrom, lastJobTo } = query;
+      const result = await customers.listCustomers({
+        page,
+        pageSize,
+        search,
+        status,
+        lastJobFrom,
+        lastJobTo,
+      });
+      res.json({ ...result, page, pageSize });
+    } catch {
+      res.status(503).json({ error: 'Customers are temporarily unavailable.' });
     }
   });
   api.get('/staff', async (_req, res) => {
