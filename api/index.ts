@@ -15,6 +15,8 @@ import { createCustomerBackend } from '../server/src/createCustomer.js';
 import { createCustomerProfileBackend } from '../server/src/customerProfile.js';
 import { withVercelOrigins } from '../server/src/vercelOrigins.js';
 import { createStaffBackend } from '../server/src/staff.js';
+import { createStaffInviteBackend } from '../server/src/staffInvite.js';
+import { createCustomerListBackend } from '../server/src/customers.js';
 import { warnIfOwnerNoticeUnavailable } from '../server/src/ownerNoticeEmail.js';
 import {
   createEstimateSubmissionBackend,
@@ -50,6 +52,10 @@ const app = createApp(config, createAuthBackend(config, supabase), contact, {
   ),
   declineEmail: createDeclineEmailFromConfig(config),
   staff: createStaffBackend(supabase),
+  staffInvite: createStaffInviteBackend(supabase, {
+    ownerPortalOrigin: config.ownerPortalOrigin,
+  }),
+  customers: createCustomerListBackend(supabase),
   jobCreate: createJobCreateBackend(supabase),
   testimonials: createTestimonialsBackend(supabase),
   jobs: createJobBackend(supabase),
