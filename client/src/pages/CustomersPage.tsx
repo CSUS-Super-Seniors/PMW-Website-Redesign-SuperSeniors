@@ -21,7 +21,7 @@ import {
 import type { CustomerListParams, CustomerSummary } from '../api/customers';
 import { useCustomers } from '../api/useCustomers';
 import { customerCount, formatLastJobDate, isCompleteDate } from '../lib/customerFormat';
-import { ADD_CUSTOMER_PATH } from '../components/customers/customerRoutes';
+import { ADD_CUSTOMER_PATH, customerProfilePath } from '../components/customers/customerRoutes';
 import NoPermissionPage from './NoPermissionPage';
 
 const addCustomerStyles =
@@ -35,9 +35,12 @@ const columns: TableColumn<CustomerSummary>[] = [
     key: 'lastName',
     header: 'Name',
     render: (_value, row) => (
-      <span className="type-label text-dark-brown">
+      <Link
+        to={customerProfilePath(row.id)}
+        className="type-label rounded-sm text-dark-brown underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+      >
         {`${row.firstName} ${row.lastName}`.trim()}
-      </span>
+      </Link>
     ),
   },
   { key: 'phone', header: 'Phone', render: (_value, row) => row.phone ?? 'Not provided' },

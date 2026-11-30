@@ -12,5 +12,6 @@ export * from './jobForm.js';
 export * from './testimonial.js';
 export * from './newCustomer.js';
 export * from './customerRepeat.js';
+export * from './customerProfile.js';
 export * from './staffInvite.js';
 export * from './publicHome.js';

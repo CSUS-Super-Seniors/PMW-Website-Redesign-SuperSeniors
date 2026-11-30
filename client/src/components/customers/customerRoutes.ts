@@ -1,6 +1,11 @@
 export const CUSTOMERS_PATH = '/portal/customers';
 export const ADD_CUSTOMER_PATH = `${CUSTOMERS_PATH}/new`;
 
+/** K1 list rows should link here using customers.id (SSPMW-350). */
+export function customerProfilePath(customerId: string): string {
+  return `${CUSTOMERS_PATH}/${encodeURIComponent(customerId)}`;
+}
+
 /** Sent with the redirect after Add customer saves (SSPMW-363). */
 export interface CustomerAddedState {
   customerAdded: string;

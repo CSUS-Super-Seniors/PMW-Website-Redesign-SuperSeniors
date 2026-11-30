@@ -37,6 +37,11 @@ import { parseCustomerListQuery, type CustomerBackend } from './customers.js';
 import type { AcceptInquiryBackend } from './acceptInquiry.js';
 import type { CreateCustomerBackend } from './createCustomer.js';
 import {
+  logCustomerProfileFailure,
+  parseCustomerProfileQuery,
+  type CustomerProfileBackend,
+} from './customerProfile.js';
+import {
   SERVICE_AREA_UNAVAILABLE_MESSAGE,
   requireServiceArea,
   type ServiceAreaBackend,
@@ -81,6 +86,8 @@ export interface AppOptions {
   createCustomer?: CreateCustomerBackend;
   /** Reads the jobs list for staff (SSPMW-305). */
   jobs?: JobBackend;
+  /** Reads one owner's customer profile (SSPMW-350 / SSPMW-358). */
+  customerProfile?: CustomerProfileBackend;
 }
 
 /** `skipped` means the owner chose not to email the customer. */
@@ -139,6 +146,7 @@ export function createApp(
     testimonials,
     createCustomer: createCustomerBackend,
     jobs,
+    customerProfile,
   }: AppOptions = {},
 ) {
   const app = express();
@@ -453,6 +461,35 @@ export function createApp(
     res.status(501).json({ error: 'Not implemented' });
   });
   api.use(requireOwner);
+  api.get('/customers/:customerId', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const id = String(req.params.customerId);
+    if (!UUID_PATTERN.test(id)) {
+      res.status(404).json({ error: 'Customer not found.' });
+      return;
+    }
+    const query = parseCustomerProfileQuery(req.query);
+    if (!query) {
+      res.status(400).json({ error: 'Invalid profile page.' });
+      return;
+    }
+    if (!customerProfile) {
+      logCustomerProfileFailure(undefined);
+      res.status(503).json({ error: 'Customer profiles are temporarily unavailable.' });
+      return;
+    }
+    try {
+      const profile = await customerProfile.getProfile(id.toLowerCase(), query);
+      if (!profile) {
+        res.status(404).json({ error: 'Customer not found.' });
+        return;
+      }
+      res.json(profile);
+    } catch (error) {
+      logCustomerProfileFailure(error);
+      res.status(503).json({ error: 'Customer profiles are temporarily unavailable.' });
+    }
+  });
   api.get('/inquiry-photos/:photoId/view-url', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     if (!photos) {

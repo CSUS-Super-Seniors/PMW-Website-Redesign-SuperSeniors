@@ -426,6 +426,21 @@ describe('App', () => {
     expect(screen.getByRole('form', { name: 'Add customer' })).toBeInTheDocument();
   });
 
+  it('routes customer profile URLs to the owner-only profile page', async () => {
+    const customerId = '5eed0001-0000-4000-8000-000000000001';
+    const fetchMock = vi.fn(async (url: string) =>
+      url === '/api/me' ? Response.json({ role: 'owner' }) : Response.json({}, { status: 404 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderApp(`/portal/customers/${customerId}`, { session: staffSession });
+
+    expect(await screen.findByRole('heading', { name: 'Customer not found' })).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([url]) => url.startsWith(`/api/customers/${customerId}?`)),
+    ).toBe(true);
+    expect(screen.getByRole('banner')).toHaveTextContent('Customer Profile');
+  });
+
   it('shows a helpful 404 page for an unknown URL', () => {
     renderApp('/this-page-does-not-exist');
 

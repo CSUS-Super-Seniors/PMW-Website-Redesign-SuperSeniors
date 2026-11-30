@@ -12,6 +12,7 @@ import { createAuthBackend, createSupabaseAdmin } from '../server/src/supabase.j
 import { createAcceptInquiryBackend } from '../server/src/acceptInquiry.js';
 import { createJobCreateBackend } from '../server/src/jobCreate.js';
 import { createCustomerBackend } from '../server/src/createCustomer.js';
+import { createCustomerProfileBackend } from '../server/src/customerProfile.js';
 import { withVercelOrigins } from '../server/src/vercelOrigins.js';
 import { createStaffBackend } from '../server/src/staff.js';
 import { createStaffInviteBackend } from '../server/src/staffInvite.js';
@@ -42,6 +43,7 @@ const app = createApp(config, createAuthBackend(config, supabase), contact, {
   inquiries: createInquiryBackend(supabase),
   acceptInquiry: createAcceptInquiryBackend(supabase),
   createCustomer: createCustomerBackend(supabase),
+  customerProfile: createCustomerProfileBackend(supabase),
   estimateSubmit: createEstimateSubmitHandler(
     createEstimateSubmissionBackend(supabase, config.contactEmail, {
       ownerPortalOrigin: config.ownerPortalOrigin,

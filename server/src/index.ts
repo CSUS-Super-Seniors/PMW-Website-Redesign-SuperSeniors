@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 import { createContactBackend } from './contact.js';
 import { createAcceptInquiryBackend } from './acceptInquiry.js';
 import { createCustomerBackend } from './createCustomer.js';
+import { createCustomerProfileBackend } from './customerProfile.js';
 import { createServiceAreaBackend } from './serviceArea.js';
 import { createPublicHomeBackend } from './publicHome.js';
 import { createEstimatePhotosBackend } from './estimatePhotos.js';
@@ -42,6 +43,7 @@ try {
     inquiries: createInquiryBackend(supabase),
     acceptInquiry: createAcceptInquiryBackend(supabase),
     createCustomer: createCustomerBackend(supabase),
+    customerProfile: createCustomerProfileBackend(supabase),
     estimateSubmit: createEstimateSubmitHandler(
       createEstimateSubmissionBackend(supabase, config.contactEmail, {
         ownerPortalOrigin: config.ownerPortalOrigin,
