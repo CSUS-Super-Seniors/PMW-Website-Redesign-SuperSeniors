@@ -8,7 +8,6 @@ import HomePage from './pages/HomePage';
 import AddCustomerPage from './pages/AddCustomerPage';
 import ContactPage from './pages/ContactPage';
 import CustomersSection from './components/customers/CustomersSection';
-import CustomersComingSoonPage from './pages/CustomersComingSoonPage';
 import CustomerProfilePage from './pages/CustomerProfilePage';
 import DesignTokensPage from './pages/DesignTokensPage';
 import EstimateRequestPage from './pages/EstimateRequestPage';
