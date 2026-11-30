@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   onAuthStateChange: vi.fn(),
   signOut: vi.fn(),
+  signInWithPassword: vi.fn(),
 }));
 vi.mock('../auth/supabaseClient', () => ({ getSupabase: () => ({ auth: mocks }) }));
 afterEach(() => {
@@ -32,12 +33,18 @@ it('clears a rejected profile session before login instead of redirecting into t
     notify('SIGNED_OUT', null);
     return { error: null };
   });
+  mocks.signInWithPassword.mockImplementation(async () => {
+    notify('SIGNED_IN', { ...session, access_token: 'new-token' });
+    return { error: null };
+  });
   const fetchMock = vi.fn(async (url: string) =>
     url === '/api/me' ? Response.json({ role: 'owner' }) : Response.json({}, { status: 401 }),
   );
   vi.stubGlobal('fetch', fetchMock);
+  const original =
+    '/portal/customers/5eed0001-0000-4000-8000-000000000001?jobPage=2&notesPage=3&keep=yes';
   const router = createMemoryRouter([{ path: '*', element: <App /> }], {
-    initialEntries: ['/portal/customers/5eed0001-0000-4000-8000-000000000001'],
+    initialEntries: [original],
   });
   render(
     <AuthProvider>
@@ -49,4 +56,13 @@ it('clears a rejected profile session before login instead of redirecting into t
   expect(mocks.signOut).toHaveBeenCalledTimes(1);
   expect(router.state.location.pathname).toBe('/staff/login');
   expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(router.state.location.state).toEqual({ from: original });
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText('Email address'), 'owner@example.com');
+  await user.type(screen.getByLabelText('Password'), 'test-password');
+  await user.click(screen.getByRole('button', { name: 'Log in' }));
+  await waitFor(() =>
+    expect(router.state.location.pathname + router.state.location.search).toBe(original),
+  );
+  expect(mocks.signInWithPassword).toHaveBeenCalledTimes(1);
 });

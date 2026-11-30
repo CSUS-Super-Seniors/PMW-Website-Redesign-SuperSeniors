@@ -2,7 +2,15 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import type { Session } from '@supabase/supabase-js';
 import type { CustomerProfile } from '@pmw/validation';
-import { Link, MemoryRouter, Route, Routes, useLocation, useNavigationType } from 'react-router';
+import {
+  Link,
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+} from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '../auth/AuthContext';
 import RequireRole from '../auth/RequireRole';
@@ -88,10 +96,14 @@ function sampleProfile(): CustomerProfile {
 function LocationProbe() {
   const location = useLocation();
   const navigationType = useNavigationType();
+  const navigate = useNavigate();
   return (
-    <output aria-label="Current location">
-      {location.search} {navigationType}
-    </output>
+    <>
+      <button onClick={() => navigate(-1)}>History back</button>
+      <output aria-label="Current location">
+        {location.search} {navigationType}
+      </output>
+    </>
   );
 }
 
@@ -145,6 +157,175 @@ afterEach(() => {
 });
 
 describe('Customer profile', () => {
+  it.each(['notes', 'jobs'] as const)(
+    'keeps Retry %s focus on the persistent heading pending and settled',
+    async (section) => {
+      const profile = sampleProfile();
+      profile.notes.total = 6;
+      profile.jobs.total = 4;
+      const key = section === 'jobs' ? 'jobPage' : 'notesPage';
+      const label = section === 'jobs' ? 'Complete job history' : 'Customer notes';
+      const navLabel = section === 'jobs' ? 'Job history pages' : 'Customer notes pages';
+      let resolvePage!: (response: Response) => void;
+      fakeServer((url) =>
+        url.includes(`${key}=2`)
+          ? new Promise((resolve) => {
+              resolvePage = resolve;
+            })
+          : Response.json(profile),
+      );
+      renderPage();
+      const heading = await screen.findByRole('heading', { name: label });
+      const focus = vi.spyOn(heading, 'focus');
+      fireEvent.click(
+        within(screen.getByRole('navigation', { name: navLabel })).getByRole('button', {
+          name: 'Next',
+        }),
+      );
+      await screen.findByText(`Loading ${section}…`);
+      await act(async () => resolvePage(Response.json({}, { status: 503 })));
+      const retry = await screen.findByRole('button', { name: `Retry ${section}` });
+      retry.focus();
+      await userEvent.keyboard('{Enter}');
+      await screen.findByText(`Loading ${section}…`);
+      expect(heading).toHaveFocus();
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      profile[section].page = 2;
+      await act(async () => resolvePage(Response.json(profile)));
+      await waitFor(() =>
+        expect(screen.queryByText(`Loading ${section}…`)).not.toBeInTheDocument(),
+      );
+      expect(heading).toHaveFocus();
+    },
+  );
+
+  it('retries repeated Next after a failed jobs page without duplicate history or a stuck cross-section lock', async () => {
+    const profile = sampleProfile();
+    profile.jobs.total = 4;
+    profile.notes.total = 6;
+    let resolvePage!: (response: Response) => void;
+    const fetchMock = fakeServer((url) => {
+      const query = new URL(url, 'http://localhost').searchParams;
+      if (query.get('jobPage') === '2' && query.get('notesPage') !== '2')
+        return new Promise((resolve) => {
+          resolvePage = resolve;
+        });
+      const response = sampleProfile();
+      response.jobs.total = 4;
+      response.notes.total = 6;
+      response.jobs.page = Number(query.get('jobPage') ?? 1);
+      response.notes.page = Number(query.get('notesPage') ?? 1);
+      return Response.json(response);
+    });
+    renderPage();
+    await screen.findByRole('heading', { name: 'Margaret Lewis' });
+    const next = within(screen.getByRole('navigation', { name: 'Job history pages' })).getByRole(
+      'button',
+      { name: 'Next' },
+    );
+    fireEvent.click(next);
+    await screen.findByText('Loading jobs…');
+    await act(async () => resolvePage(Response.json({}, { status: 503 })));
+    await screen.findByRole('button', { name: 'Retry jobs' });
+    expect(screen.getByText('Showing 1 to 3 of 4 jobs')).toBeInTheDocument();
+    const before = fetchMock.mock.calls.length;
+    fireEvent.click(next);
+    await screen.findByText('Loading jobs…');
+    expect(fetchMock).toHaveBeenCalledTimes(before + 1);
+    const pageTwo = {
+      ...profile,
+      jobs: { ...profile.jobs, page: 2, items: [profile.jobs.items[0]] },
+    };
+    await act(async () => resolvePage(Response.json(pageTwo)));
+    await screen.findByText('Showing 4 to 4 of 4 jobs');
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Customer notes pages' })).getByRole('button', {
+        name: 'Next',
+      }),
+    );
+    await screen.findByText('Showing 6 to 6 of 6 notes');
+    fireEvent.click(screen.getByRole('button', { name: 'History back' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Current location')).toHaveTextContent('?jobPage=2 POP'),
+    );
+    await screen.findByText('Loading notes…');
+    await act(async () => resolvePage(Response.json(pageTwo)));
+    fireEvent.click(screen.getByRole('button', { name: 'History back' }));
+    await waitFor(() => expect(screen.getByLabelText('Current location').textContent).toBe(' POP'));
+    await screen.findByText('Showing 1 to 3 of 4 jobs');
+  });
+
+  it.each(['notes', 'jobs'] as const)(
+    'clears temporary %s height on success, failure and unmount, and focuses the heading when controls disappear',
+    async (section) => {
+      const profile = sampleProfile();
+      profile[section].total = section === 'jobs' ? 4 : 6;
+      const key = section === 'jobs' ? 'jobPage' : 'notesPage';
+      const label = section === 'jobs' ? 'Complete job history' : 'Customer notes';
+      const navLabel = section === 'jobs' ? 'Job history pages' : 'Customer notes pages';
+      let resolvePage!: (response: Response) => void;
+      fakeServer((url) =>
+        url.includes(`${key}=2`)
+          ? new Promise((resolve) => {
+              resolvePage = resolve;
+            })
+          : Response.json(profile),
+      );
+      const view = renderPage();
+      const heading = await screen.findByRole('heading', { name: label });
+      const card = screen.getByRole('region', { name: label });
+      vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({ height: 600 } as DOMRect);
+      const next = within(screen.getByRole('navigation', { name: navLabel })).getByRole('button', {
+        name: 'Next',
+      });
+      next.focus();
+      await userEvent.keyboard('{Enter}');
+      await screen.findByText(`Loading ${section}…`);
+      expect(card.style.minHeight).toBe('600px');
+      await act(async () => resolvePage(Response.json({}, { status: 503 })));
+      await screen.findByRole('button', { name: `Retry ${section}` });
+      expect(card.style.minHeight).toBe('');
+      // Return to the displayed page, then request page 2 again.
+      fireEvent.click(screen.getByRole('button', { name: 'History back' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      next.focus();
+      await userEvent.keyboard('{Enter}');
+      await screen.findByText(`Loading ${section}…`);
+      expect(card.style.minHeight).toBe('600px');
+      const shorter = sampleProfile();
+      Object.assign(profile, shorter);
+      await act(async () => resolvePage(Response.json(shorter)));
+      await waitFor(() =>
+        expect(screen.queryByRole('navigation', { name: navLabel })).not.toBeInTheDocument(),
+      );
+      expect(card.style.minHeight).toBe('');
+      expect(heading).toHaveFocus();
+      view.unmount();
+      expect(card.style.minHeight).toBe('');
+    },
+  );
+
+  it('clears the pending section height during unmount', async () => {
+    const profile = sampleProfile();
+    profile.jobs.total = 4;
+    fakeServer((url) =>
+      url.includes('jobPage=2') ? new Promise<Response>(() => {}) : Response.json(profile),
+    );
+    const view = renderPage();
+    await screen.findByRole('heading', { name: 'Margaret Lewis' });
+    const card = screen.getByRole('region', { name: 'Complete job history' });
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({ height: 500 } as DOMRect);
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Job history pages' })).getByRole('button', {
+        name: 'Next',
+      }),
+    );
+    await screen.findByText('Loading jobs…');
+    expect(card.style.minHeight).toBe('500px');
+    view.unmount();
+    expect(card.style.minHeight).toBe('');
+  });
+
   it('keeps keyboard focus on Next when the requested notes page is not the last page', async () => {
     const profile = sampleProfile();
     profile.notes.total = 11;
@@ -254,11 +435,14 @@ describe('Customer profile', () => {
   it('same-user token refresh does not refetch/blank and the next page uses the latest token', async () => {
     const profile = sampleProfile();
     profile.jobs.total = 4;
-    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+      void _init;
       if (url === '/api/me') return Response.json({ role: 'owner' });
       if (url.includes('jobPage=2')) {
-        expect(init?.headers).toEqual({ Authorization: 'Bearer refreshed-token' });
-        return new Promise<Response>(() => {});
+        return Response.json({
+          ...profile,
+          jobs: { ...profile.jobs, page: 2, items: [profile.jobs.items[0]] },
+        });
       }
       return Response.json(profile);
     });
@@ -276,8 +460,11 @@ describe('Customer profile', () => {
         name: 'Next',
       }),
     );
-    await screen.findByText('Loading jobs…');
+    await screen.findByText('Showing 4 to 4 of 4 jobs');
     expect(fetchMock).toHaveBeenCalledTimes(count + 1);
+    expect(fetchMock.mock.calls.at(-1)?.[1]?.headers).toEqual({
+      Authorization: 'Bearer refreshed-token',
+    });
   });
 
   it('never exposes a loaded customer while a different customer loads', async () => {
@@ -408,6 +595,10 @@ describe('Customer profile', () => {
     await screen.findByRole('heading', { name: 'Margaret Lewis' });
     expect(screen.getByText('Showing 1 to 1 of 1 note')).toBeInTheDocument();
     expect(screen.getByText('Showing 1 to 1 of 1 job')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('navigation', { name: 'Customer notes pages' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Job history pages' })).not.toBeInTheDocument();
   });
 
   it('uses local instant dates for notes, updates and creation fallbacks, not calendar fields', async () => {
@@ -579,6 +770,10 @@ describe('Customer profile', () => {
     renderPage();
     expect(await screen.findByText('No jobs yet.')).toBeInTheDocument();
     expect(screen.getByText('No notes yet.')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('navigation', { name: 'Customer notes pages' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Job history pages' })).not.toBeInTheDocument();
     expect(screen.getByText('0 visits')).toBeInTheDocument();
     expect(screen.getByText('New customer')).toBeInTheDocument();
     expect(screen.getByText('No completed visits')).toBeInTheDocument();

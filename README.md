@@ -1116,8 +1116,8 @@ prevent merging. Use the exact check names above after an initial PR run.
 
 ### Customer profile (SSPMW-350 / SSPMW-357 / SSPMW-358)
 
-Owners can open `/portal/customers/<customer UUID>` directly. K1 (SSPMW-338)
-should link each customer row to `customerProfilePath(customer.id)` from
+Owners can open `/portal/customers/<customer UUID>` directly or follow a customer
+name in the list. The list uses `customerProfilePath(customer.id)` from
 `client/src/components/customers/customerRoutes.ts`. The existing owner-only
 `CustomersSection` and its Add customer route remain in place.
 
@@ -1131,21 +1131,8 @@ or soft-deleted customer IDs return 404; employees receive 403; missing sessions
 receive 401. Lookup failures return a generic 503, rather than a misleading empty
 profile. Successful profile responses use `Cache-Control: no-store`.
 
-Database prerequisite for environments that have not yet received it:
-`supabase/migrations/20261128120000_grant_service_role_customer_profile_select.sql`
-through the normal migration deployment process before using the profile endpoint.
-It explicitly grants `service_role` SELECT on `customers`, `customer_notes`, and
-`jobs`, including the underlying reads required by the security-invoker
-`customer_repeat_status` view. Service-role RLS bypass does not replace table
-privileges; missing grants cause a generic profile 503 even when owner login works.
-This migration does not change browser-role grants or RLS policies. Regression
-coverage is in `supabase/tests/customer_profile_service_role.test.sql`; run
-`npm run db:test` against local Supabase after applying migrations locally.
-
-The prerequisite grant migration and its pgTAP test landed separately in merged
-PR #86; the migration has already been deployed to staging project
-`wqfctrxotdrugutcwlvv`. The pgTAP file is regression coverage, not a deployed
-migration. Do not redeploy the prerequisite as part of profile review fixes.
+The profile service-role grants and pgTAP coverage landed separately in PR #86
+and the migration is already deployed to staging. Do not redeploy it for review fixes.
 This profile change adds no migration and does not change grants or RLS.
 Notes, last updated, and creation-date fallbacks parse timestamps as instants and
 display the viewer's local date. Job completed/scheduled dates and follow-up dates
@@ -1177,8 +1164,6 @@ Design and integration notes:
 - The team's approved H4 exception allows the job-detail destination to remain
   unimplemented for now. Tests verify the correct history URLs and navigation,
   not completion of SSPMW-88. Confirm real destinations after H4 merges.
-- K1 is pending independently. Once it merges, verify list-to-profile navigation
-  without replacing its list page or the existing Add customer route.
 - The repository's default seed for Margaret (`5eed0001-0000-4000-8000-000000000001`) has one
   in-progress job and three notes. Her statistics are therefore zero visits / New,
   despite the sample note describing three completed jobs. Stored jobs, rather
@@ -1188,16 +1173,20 @@ User-reported manual staging verification before the phone/date and review fixes
 profile with two completed visits, one repeat visit, Repeat status, Nov 27 last
 visit, Dec 5 follow-up, two notes, and four jobs over two pages. Statistics stayed
 stable during pagination; empty and missing profiles were also verified, with no
-horizontal scrolling observed. Updated desktop/phone screenshots and a visual
-recheck after these fixes are still pending; delayed-response automated tests do
-not replace browser scroll/layout verification. No phone mockup was supplied. The
-default seed description above is not a claim about the current staging fixture.
+horizontal scrolling observed. Existing screenshots are retained. New manual
+verification still required: delayed paging/retry scroll and focus behavior and
+shorter-page layout at desktop/phone widths, followed by updated paging-state
+screenshots. Automated tests do not replace that browser verification. No phone
+mockup was supplied. The default seed description above is not a claim about the
+current staging fixture.
 
 History paging retains the last successful profile only for the same authenticated
 user and customer. Token refresh for that user does not refetch. Paging controls
-remain mounted; busy sections announce loading, duplicate paging is blocked, and
-recoverable paging errors offer retry without removing the profile. A 401 clears
-the rejected session through the existing sign-out flow before login; 403 and 404
+remain mounted while pending and hide for single/empty pages when idle; busy sections
+announce loading, duplicate paging is blocked, temporary minimum heights clear on
+settlement, and recoverable paging errors offer retry without removing the profile. A 401 clears
+the rejected session through the existing sign-out flow before login, preserving
+the original profile URL and query parameters for return; 403 and 404
 replace retained data with their distinct states. Clamped page parameters are
 replaced only after a fresh success, without resetting scroll. Profile failure
 logs include only a fixed stage and sanitized database error code, never raw errors

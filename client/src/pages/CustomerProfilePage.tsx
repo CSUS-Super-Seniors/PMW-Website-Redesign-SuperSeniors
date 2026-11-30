@@ -1,14 +1,13 @@
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import {
   CUSTOMER_PROFILE_MAX_PAGE,
   type CustomerProfilePage as ProfilePage,
 } from '@pmw/validation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { useCustomerProfile } from '../api/useCustomerProfile';
 import { Badge, Button, ErrorBanner } from '../components/ui';
 import { CUSTOMERS_PATH } from '../components/customers/customerRoutes';
-import { routes } from '../config/site';
 import { formatJobDate, jobStatusBadgeVariants, jobStatusLabels } from '../lib/jobFormat';
 import { formatProfileTimestamp } from '../lib/customerProfileFormat';
 import NoPermissionPage from './NoPermissionPage';
@@ -37,15 +36,29 @@ function HistoryPages({
   noun,
   onPage,
   pending,
+  headingId,
 }: {
   result: ProfilePage<unknown>;
   label: string;
   noun: string;
   onPage: (page: number) => void;
   pending: boolean;
+  headingId: string;
 }) {
   const navigation = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize));
+  const showControls = pending || lastPage > 1;
+  const setNavigation = useCallback(
+    (element: HTMLElement | null) => {
+      // Ref detachment runs before the focused controls leave the DOM.
+      if (!element && navigation.current?.contains(document.activeElement)) {
+        document.getElementById(headingId)?.focus({ preventScroll: true });
+      }
+      navigation.current = element;
+    },
+    [headingId],
+  );
   useEffect(() => {
     const button = trigger.current;
     if (pending || !button) return;
@@ -55,46 +68,49 @@ function HistoryPages({
     ) {
       const available =
         navigation.current?.querySelector<HTMLButtonElement>('button:not(:disabled)');
-      (available ?? navigation.current)?.focus({ preventScroll: true });
+      (available ?? navigation.current ?? document.getElementById(headingId))?.focus({
+        preventScroll: true,
+      });
     }
     trigger.current = null;
-  }, [pending, result.page, result.total]);
-  const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize));
+  }, [pending, result.page, result.total, headingId]);
   const first = result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
   const last = Math.min(result.page * result.pageSize, result.total);
   return (
     <div className="mt-4 space-y-3">
-      <nav
-        ref={navigation}
-        tabIndex={-1}
-        aria-label={label}
-        className="flex flex-wrap justify-end gap-3"
-      >
-        <Button
-          variant="outline"
-          disabled={result.page === 1}
-          aria-disabled={pending || result.page === 1}
-          onClick={(event) => {
-            if (pending) return;
-            trigger.current = event.currentTarget;
-            onPage(result.page - 1);
-          }}
+      {showControls && (
+        <nav
+          ref={setNavigation}
+          tabIndex={-1}
+          aria-label={label}
+          className="flex flex-wrap justify-end gap-3"
         >
-          Previous
-        </Button>
-        <Button
-          variant="outline"
-          disabled={result.page === lastPage}
-          aria-disabled={pending || result.page === lastPage}
-          onClick={(event) => {
-            if (pending) return;
-            trigger.current = event.currentTarget;
-            onPage(result.page + 1);
-          }}
-        >
-          Next
-        </Button>
-      </nav>
+          <Button
+            variant="outline"
+            disabled={result.page === 1}
+            aria-disabled={pending || result.page === 1}
+            onClick={(event) => {
+              if (pending) return;
+              trigger.current = event.currentTarget;
+              onPage(result.page - 1);
+            }}
+          >
+            Previous
+          </Button>
+          <Button
+            variant="outline"
+            disabled={result.page === lastPage}
+            aria-disabled={pending || result.page === lastPage}
+            onClick={(event) => {
+              if (pending) return;
+              trigger.current = event.currentTarget;
+              onPage(result.page + 1);
+            }}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
       {result.total > 0 && (
         <p className="type-body-sm text-right text-neutral-600" aria-live="polite">
           Showing {first} to {last} of {result.total} {noun}
@@ -118,12 +134,21 @@ export default function CustomerProfilePage() {
   const notesSection = useRef<HTMLElement>(null);
   const jobsSection = useRef<HTMLElement>(null);
   const { signOut } = useAuth();
-  const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
 
   useEffect(() => {
-    if (!pending) pagingLock.current = false;
+    const notes = notesSection.current;
+    const jobs = jobsSection.current;
+    const clearHeight = () => {
+      if (notes) notes.style.minHeight = '';
+      if (jobs) jobs.style.minHeight = '';
+    };
+    if (!pending) {
+      pagingLock.current = false;
+      clearHeight();
+    }
+    if (pending) return clearHeight;
   }, [pending]);
 
   useEffect(() => {
@@ -149,8 +174,8 @@ export default function CustomerProfilePage() {
     // which would otherwise redirect a rejected but still-present session back.
     try {
       const result = await signOut();
-      if (result === 'success') navigate(routes.staffLogin, { replace: true });
-      else {
+      // RequireAuth preserves the full profile URL as the login return location.
+      if (result !== 'success') {
         setSignOutError(true);
         setSigningOut(false);
       }
@@ -162,13 +187,22 @@ export default function CustomerProfilePage() {
 
   function showPage(key: 'jobPage' | 'notesPage', page: number) {
     if (pending || pagingLock.current) return;
-    pagingLock.current = true;
-    const section = key === 'jobPage' ? jobsSection.current : notesSection.current;
-    if (section) section.style.minHeight = `${section.getBoundingClientRect().height}px`;
     const next = new URLSearchParams(params);
     if (page === 1) next.delete(key);
     else next.set(key, String(page));
+    if (next.toString() === params.toString()) {
+      if (pagingError) retry();
+      return;
+    }
+    pagingLock.current = true;
+    const section = key === 'jobPage' ? jobsSection.current : notesSection.current;
+    if (section) section.style.minHeight = `${section.getBoundingClientRect().height}px`;
     setParams(next, { preventScrollReset: true });
+  }
+
+  function retrySection(section: HTMLElement | null) {
+    section?.querySelector('h2')?.focus({ preventScroll: true });
+    retry();
   }
 
   const backLink = (
@@ -283,14 +317,14 @@ export default function CustomerProfilePage() {
             aria-busy={pending && notesPage !== profile.notes.page}
             className={`${card} order-3`}
           >
-            <h2 id="profile-notes" className="type-label">
+            <h2 id="profile-notes" tabIndex={-1} className="type-label">
               Customer notes
             </h2>
             {pending && notesPage !== profile.notes.page && <p role="status">Loading notes…</p>}
             {pagingError && notesPage !== profile.notes.page && (
               <div role="alert">
                 <p>We could not load these notes.</p>
-                <Button onClick={retry}>Retry notes</Button>
+                <Button onClick={() => retrySection(notesSection.current)}>Retry notes</Button>
               </div>
             )}
             {profile.notes.total === 0 ? (
@@ -314,6 +348,7 @@ export default function CustomerProfilePage() {
               label="Customer notes pages"
               noun="note"
               pending={pending}
+              headingId="profile-notes"
               onPage={(page) => showPage('notesPage', page)}
             />
           </section>
@@ -355,7 +390,7 @@ export default function CustomerProfilePage() {
             className={`${card} order-4`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="profile-jobs" className="type-label">
+              <h2 id="profile-jobs" tabIndex={-1} className="type-label">
                 Complete job history
               </h2>
               <Badge>
@@ -366,7 +401,7 @@ export default function CustomerProfilePage() {
             {pagingError && jobPage !== profile.jobs.page && (
               <div role="alert">
                 <p>We could not load these jobs.</p>
-                <Button onClick={retry}>Retry jobs</Button>
+                <Button onClick={() => retrySection(jobsSection.current)}>Retry jobs</Button>
               </div>
             )}
             {profile.jobs.total === 0 ? (
@@ -425,6 +460,7 @@ export default function CustomerProfilePage() {
               label="Job history pages"
               noun="job"
               pending={pending}
+              headingId="profile-jobs"
               onPage={(page) => showPage('jobPage', page)}
             />
           </section>

@@ -152,6 +152,10 @@ function renderPage(path = '/portal/customers') {
           <Route path="/portal/schedule" element={<p>Schedule page</p>} />
           <Route element={<RequireRole allowed={['owner']} />}>
             <Route path="/portal/customers" element={<CustomersPage />} />
+            <Route
+              path="/portal/customers/:customerId"
+              element={<p>Customer profile destination</p>}
+            />
           </Route>
         </Routes>
         <LocationProbe />
@@ -177,6 +181,19 @@ function location() {
 }
 
 describe('CustomersPage', () => {
+  it('links the existing customer name to its profile without changing list controls', async () => {
+    fakeServer();
+    renderPage('/portal/customers?search=lewis');
+    const link = await screen.findByRole('link', { name: 'Margaret Lewis' });
+    expect(link).toHaveAttribute('href', '/portal/customers/c-lewis');
+    expect(screen.getByLabelText('Search customers')).toHaveValue('lewis');
+    expect(screen.getByLabelText('Status')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add customer' })).toBeInTheDocument();
+    fireEvent.click(link);
+    expect(await screen.findByText('Customer profile destination')).toBeInTheDocument();
+    expect(location()).toBe('/portal/customers/c-lewis');
+  });
+
   it('shows a loading message until the list arrives', async () => {
     fakeServer({ answers: ['pending'] });
     renderPage();
