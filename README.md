@@ -67,19 +67,19 @@ The goal is a site the Petersons can run on their own for a low, honest monthly 
 
 ## ✨ Features
 
-| Area | What it does | Status |
-| --- | --- | --- |
-| Public site | Home, Services, Service Area (city list and map), Contact, Testimonials, 404 | ✅ Fall 2026 |
-| Estimate request | 4-step form: contact and problem, photos (shrunk in the browser, iPhone HEIC supported), review, confirmation. Service-area check, spam protection, and a warning before leaving an unfinished form | ✅ Fall 2026 |
-| Intake emails | Customer receipt, owner notice of a new request, and a polite decline email | ✅ Fall 2026 |
-| Inquiries | Owner list and detail view; accept a request to create a job and customer, or decline it | ✅ Fall 2026 |
-| Staff accounts | Email login, password reset, invite an employee, change roles, inactivity logout, owner-only areas | ✅ Fall 2026 |
-| Customer CRM | Customer list with search and filters, profiles with job history, add customers by hand, automatic repeat-customer flag, no duplicate customers | ✅ Fall 2026 |
-| Jobs | Jobs list and search, create a job by hand, automatic job numbers (J-1001, J-1002, ...) | ✅ Fall 2026 |
-| Dashboard and schedule | Summary cards, today's schedule, job detail with edit history, step checklists, list/city/calendar views | 🛠 CSC 191, Sprint 5 |
-| Job completion and media | Before/after photos and videos from a phone, public gallery with customer consent, printable job summary emailed as a PDF, testimonial approval | 🛠 CSC 191, Sprint 6 |
-| Payments and reports | Stripe payment links by email or text, job marked Paid automatically, written estimates, lead source and date-range reports | 🛠 CSC 191, Sprint 7 |
-| Launch | Report exports (PDF, Excel/CSV), accessibility review, end-to-end tests, client testing, training, and go-live | 🛠 CSC 191, Sprint 8 |
+| Area                     | What it does                                                                                                                                                                                        | Status              |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Public site              | Home, Services, Service Area (city list and map), Contact, Testimonials, 404                                                                                                                        | ✅ Fall 2026        |
+| Estimate request         | 4-step form: contact and problem, photos (shrunk in the browser, iPhone HEIC supported), review, confirmation. Service-area check, spam protection, and a warning before leaving an unfinished form | ✅ Fall 2026        |
+| Intake emails            | Customer receipt, owner notice of a new request, and a polite decline email                                                                                                                         | ✅ Fall 2026        |
+| Inquiries                | Owner list and detail view; accept a request to create a job and customer, or decline it                                                                                                            | ✅ Fall 2026        |
+| Staff accounts           | Email login, password reset, invite an employee, change roles, inactivity logout, owner-only areas                                                                                                  | ✅ Fall 2026        |
+| Customer CRM             | Customer list with search and filters, profiles with job history, add customers by hand, automatic repeat-customer flag, no duplicate customers                                                     | ✅ Fall 2026        |
+| Jobs                     | Jobs list and search, create a job by hand, automatic job numbers (J-1001, J-1002, ...)                                                                                                             | ✅ Fall 2026        |
+| Dashboard and schedule   | Summary cards, today's schedule, job detail with edit history, step checklists, list/city/calendar views                                                                                            | 🛠 CSC 191, Sprint 5 |
+| Job completion and media | Before/after photos and videos from a phone, public gallery with customer consent, printable job summary emailed as a PDF, testimonial approval                                                     | 🛠 CSC 191, Sprint 6 |
+| Payments and reports     | Stripe payment links by email or text, job marked Paid automatically, written estimates, lead source and date-range reports                                                                         | 🛠 CSC 191, Sprint 7 |
+| Launch                   | Report exports (PDF, Excel/CSV), accessibility review, end-to-end tests, client testing, training, and go-live                                                                                      | 🛠 CSC 191, Sprint 8 |
 
 **Minimum viable product:** the public site, the estimate request, inquiries that become jobs, and the customer CRM. Everything after that builds on it.
 
@@ -137,14 +137,14 @@ flowchart LR
     API -. "Spring 2027" .-> PAY["Stripe<br/>payment links"]
 ```
 
-| Layer | Tools |
-| --- | --- |
-| Client (`client/`) | React 19, Vite, TypeScript, React Router, Tailwind CSS |
-| Server (`server/`, `api/`) | Node.js 22, Express 5, Helmet, Zod validation (shared with the client through `shared/`) |
-| Data | Supabase (Postgres with row level security, Auth, Storage), schema changes only through migrations |
-| Email and payments | Resend for email; Stripe payment links planned for Sprint 7 |
-| Quality | Vitest, Playwright, pgTAP database tests, ESLint, Prettier, GitHub Actions on every pull request |
-| Hosting | Vercel (preview deployments for every branch, staging on `main`) |
+| Layer                      | Tools                                                                                              |
+| -------------------------- | -------------------------------------------------------------------------------------------------- |
+| Client (`client/`)         | React 19, Vite, TypeScript, React Router, Tailwind CSS                                             |
+| Server (`server/`, `api/`) | Node.js 22, Express 5, Helmet, Zod validation (shared with the client through `shared/`)           |
+| Data                       | Supabase (Postgres with row level security, Auth, Storage), schema changes only through migrations |
+| Email and payments         | Resend for email; Stripe payment links planned for Sprint 7                                        |
+| Quality                    | Vitest, Playwright, pgTAP database tests, ESLint, Prettier, GitHub Actions on every pull request   |
+| Hosting                    | Vercel (preview deployments for every branch, staging on `main`)                                   |
 
 ---
 
@@ -298,23 +298,23 @@ gantt
     Client testing, training, go-live          :milestone, m4, 2027-03-28, 0d
 ```
 
-| Sprint | Dates | Goal | Key user stories | Stories | Est. points |
-| --- | --- | --- | --- | :---: | :---: |
-| **5** | Feb 1 to Feb 14 | Job detail, schedule, dashboard, CRM finish | Job page with edit history (SSPMW-88, 99), step checklists (119), schedule list/city/calendar (131), dashboard cards and panels (37, 55), customer notes, edit, delete (176, 373, 186), phone layouts (66, 108, 168, 188) | 17 | 53 |
-| **6** | Feb 15 to Feb 28 | Job completion, media, gallery, testimonials | Mark job completed (226), phone photo and video upload (233, 251), public gallery with consent (204, 264, 307, 376), job summary print and PDF email (285, 295, 359), testimonial approval (316) | 16 | 46 |
-| **7** | Mar 1 to Mar 14 | Payments, written estimates, reports | Stripe payment link by email or text (84, 91, 105), auto-mark Paid (115), written estimate (57), reports page, lead sources, date filter (134, 145, 157), branded emails (173), server validation audit (187) | 15 | 47 |
-| **8** | Mar 15 to Mar 28 | Exports, quality, launch | Report exports to PDF and Excel/CSV (277, 293), jobs and customer reports (249, 255, 267), accessibility fixes (224), end-to-end tests (375), Privacy and Terms (29) | 13 | 37 |
-| | | | **Total for CSC 191** | **61** | **183** |
+| Sprint | Dates            | Goal                                         | Key user stories                                                                                                                                                                                                          | Stories | Est. points |
+| ------ | ---------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-----: | :---------: |
+| **5**  | Feb 1 to Feb 14  | Job detail, schedule, dashboard, CRM finish  | Job page with edit history (SSPMW-88, 99), step checklists (119), schedule list/city/calendar (131), dashboard cards and panels (37, 55), customer notes, edit, delete (176, 373, 186), phone layouts (66, 108, 168, 188) |   17    |     53      |
+| **6**  | Feb 15 to Feb 28 | Job completion, media, gallery, testimonials | Mark job completed (226), phone photo and video upload (233, 251), public gallery with consent (204, 264, 307, 376), job summary print and PDF email (285, 295, 359), testimonial approval (316)                          |   16    |     46      |
+| **7**  | Mar 1 to Mar 14  | Payments, written estimates, reports         | Stripe payment link by email or text (84, 91, 105), auto-mark Paid (115), written estimate (57), reports page, lead sources, date filter (134, 145, 157), branded emails (173), server validation audit (187)             |   15    |     47      |
+| **8**  | Mar 15 to Mar 28 | Exports, quality, launch                     | Report exports to PDF and Excel/CSV (277, 293), jobs and customer reports (249, 255, 267), accessibility fixes (224), end-to-end tests (375), Privacy and Terms (29)                                                      |   13    |     37      |
+|        |                  |                                              | **Total for CSC 191**                                                                                                                                                                                                     | **61**  |   **183**   |
 
 ### Key milestones
 
-| Date | Milestone |
-| --- | --- |
-| Dec 11, 2026 | Senior Showcase (CSC 190) |
+| Date         | Milestone                                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Dec 11, 2026 | Senior Showcase (CSC 190)                                                                                                            |
 | Feb 14, 2027 | **MVP complete**: public site, estimate request, inquiries to jobs, and the full customer CRM, plus the owner dashboard and schedule |
-| Feb 28, 2027 | Job completion with photos and videos, public before/after gallery, emailed job summaries |
-| Mar 14, 2027 | **Card payments built** with Stripe payment links, reports, and the Petersons' own production accounts set up |
-| Mar 28, 2027 | **Launch**: user acceptance testing with Girlie and Todd, owner guide and training, production go-live, Wix cancelled |
+| Feb 28, 2027 | Job completion with photos and videos, public before/after gallery, emailed job summaries                                            |
+| Mar 14, 2027 | **Card payments built** with Stripe payment links, reports, and the Petersons' own production accounts set up                        |
+| Mar 28, 2027 | **Launch**: user acceptance testing with Girlie and Todd, owner guide and training, production go-live, Wix cancelled                |
 
 ---
 
@@ -385,14 +385,14 @@ The full setup, scripts, and environment variables are in the [Developer referen
 
 The professor asked us to skip fixed roles, so everyone works across the whole stack: database, API, UI, and tests.
 
-| | Name | GitHub |
-| --- | --- | --- |
-| 🧭 | **Dimitry Visochin** (team lead) | [@XplosiveCow](https://github.com/XplosiveCow) |
-| 🛠 | **Christine Pacia** | [@pap3rbird](https://github.com/pap3rbird) |
-| 🛠 | **Daniel Kirby** | [@danielgkirby](https://github.com/danielgkirby) |
-| 🛠 | **Devin Yohey** | [@DownDiggity](https://github.com/DownDiggity) |
-| 🛠 | **Evan Zheng** | [@evanzheng44](https://github.com/evanzheng44) |
-| 🛠 | **Nghia Nguyen** | [@nghhnguyen17](https://github.com/nghhnguyen17) |
+|     | Name                             | GitHub                                           |
+| --- | -------------------------------- | ------------------------------------------------ |
+| 🧭  | **Dimitry Visochin** (team lead) | [@XplosiveCow](https://github.com/XplosiveCow)   |
+| 🛠   | **Christine Pacia**              | [@pap3rbird](https://github.com/pap3rbird)       |
+| 🛠   | **Daniel Kirby**                 | [@danielgkirby](https://github.com/danielgkirby) |
+| 🛠   | **Devin Yohey**                  | [@DownDiggity](https://github.com/DownDiggity)   |
+| 🛠   | **Evan Zheng**                   | [@evanzheng44](https://github.com/evanzheng44)   |
+| 🛠   | **Nghia Nguyen**                 | [@nghhnguyen17](https://github.com/nghhnguyen17) |
 
 **Faculty advisor:** Kenneth Elliott
 
