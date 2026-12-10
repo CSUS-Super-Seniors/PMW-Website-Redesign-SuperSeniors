@@ -1,16 +1,414 @@
-# PMW Website Redesign (Super Seniors)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/logo-dark.svg">
+    <img src="docs/readme/logo-light.svg" alt="Peterson Mobile Woodworking" width="460">
+  </picture>
+</p>
 
-Rebuild of the Peterson Mobile Woodworking website plus an admin side (CRM, bookings, reporting). CSC 190/191 senior project, Sacramento State.
+<h3 align="center">A new website and owner CRM for a family-run mobile furniture repair business</h3>
 
-Jira: [Super Seniors - PMW Website Redesign](https://csus-super-seniors.atlassian.net)
+<p align="center">
+  <b>Team Super Seniors</b> · CSC 190/191 Senior Project · Sacramento State · Fall 2026 to Spring 2027
+</p>
 
-## Stack
+<p align="center">
+  <a href="https://pmw-website-redesign-superseniors.vercel.app/"><b>Live site</b></a> ·
+  <a href="https://csus-super-seniors.atlassian.net">Jira board</a> ·
+  <a href="#-timeline-csc-191">Timeline</a> ·
+  <a href="#-team">Team</a>
+</p>
 
-- `client/`: React + Vite + TypeScript + React Router + Tailwind CSS
-- `server/`: Node.js + Express + TypeScript (all routes under `/api`)
-- `shared/`: browser-compatible `@pmw/validation` workspace (Zod schemas and form configuration)
-- Tests: Vitest (unit) and Playwright (browser).
-- CI: GitHub Actions runs lint, format check, type check, and tests on every PR to `main`.
+<p align="center">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white">
+  <img alt="Vite 8" src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white">
+  <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white">
+  <img alt="Express 5" src="https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white">
+  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-Postgres_+_Auth-3FCF8E?logo=supabase&logoColor=white">
+  <img alt="Vercel" src="https://img.shields.io/badge/Hosted_on-Vercel-000000?logo=vercel&logoColor=white">
+  <img alt="Node 22" src="https://img.shields.io/badge/Node-22-5FA04E?logo=nodedotjs&logoColor=white">
+</p>
+
+---
+
+## 📑 Contents
+
+- [Synopsis](#-synopsis)
+- [Features](#-features)
+- [Screenshots](#-screenshots)
+- [How it works](#-how-it-works)
+- [Data model (ERD)](#-data-model-erd)
+- [Timeline (CSC 191)](#-timeline-csc-191)
+- [Testing](#-testing)
+- [Deployment](#-deployment)
+- [Developer instructions](#-developer-instructions)
+- [Team](#-team)
+- [Acknowledgments](#-acknowledgments)
+- [Developer reference](#-developer-reference) (setup, scripts, environment variables, and feature notes)
+
+---
+
+## 📖 Synopsis
+
+**Peterson Mobile Woodworking** is a husband-and-wife furniture repair, refinishing, and restoration business run by **Girlie and Todd Peterson**. They bring the workshop to their customers, serving Sacramento and the cities within about 25 miles.
+
+The business ran on a Wix site, phone calls, and email. There was no single place to collect estimate requests with photos, track customers and repeat visits, or see how jobs and leads were adding up.
+
+We are building two things that share one database:
+
+1. **A public website** where customers learn about the services, check whether their city is in the service area, read testimonials, and send a **step-by-step estimate request with photos**.
+2. **A private staff portal** where the owners review those requests, turn an accepted request into a **job and a customer record without retyping anything**, keep a **customer CRM** (including automatic repeat-customer flags), schedule work, and, by the end of CSC 191, take card payments through a **payment link sent by email or text** and see **reports** on where their business comes from.
+
+The goal is a site the Petersons can run on their own for a low, honest monthly cost.
+
+> **Where we are:** after Fall 2026 (Sprints 1 to 4), **57 of 118 user stories are done (174 story points)**. The public site, the estimate request flow, inquiries, staff accounts, jobs, and the core CRM are live on our staging deployment. The remaining **61 stories (about 183 estimated points)** are planned for CSC 191 in Spring 2027.
+
+---
+
+## ✨ Features
+
+| Area                     | What it does                                                                                                                                                                                        | Status              |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Public site              | Home, Services, Service Area (city list and map), Contact, Testimonials, 404                                                                                                                        | ✅ Fall 2026        |
+| Estimate request         | 4-step form: contact and problem, photos (shrunk in the browser, iPhone HEIC supported), review, confirmation. Service-area check, spam protection, and a warning before leaving an unfinished form | ✅ Fall 2026        |
+| Intake emails            | Customer receipt, owner notice of a new request, and a polite decline email                                                                                                                         | ✅ Fall 2026        |
+| Inquiries                | Owner list and detail view; accept a request to create a job and customer, or decline it                                                                                                            | ✅ Fall 2026        |
+| Staff accounts           | Email login, password reset, invite an employee, change roles, inactivity logout, owner-only areas                                                                                                  | ✅ Fall 2026        |
+| Customer CRM             | Customer list with search and filters, profiles with job history, add customers by hand, automatic repeat-customer flag, no duplicate customers                                                     | ✅ Fall 2026        |
+| Jobs                     | Jobs list and search, create a job by hand, automatic job numbers (J-1001, J-1002, ...)                                                                                                             | ✅ Fall 2026        |
+| Dashboard and schedule   | Summary cards, today's schedule, job detail with edit history, step checklists, list/city/calendar views                                                                                            | 🛠 CSC 191, Sprint 5 |
+| Job completion and media | Before/after photos and videos from a phone, public gallery with customer consent, printable job summary emailed as a PDF, testimonial approval                                                     | 🛠 CSC 191, Sprint 6 |
+| Payments and reports     | Stripe payment links by email or text, job marked Paid automatically, written estimates, lead source and date-range reports                                                                         | 🛠 CSC 191, Sprint 7 |
+| Launch                   | Report exports (PDF, Excel/CSV), accessibility review, end-to-end tests, client testing, training, and go-live                                                                                      | 🛠 CSC 191, Sprint 8 |
+
+**Minimum viable product:** the public site, the estimate request, inquiries that become jobs, and the customer CRM. Everything after that builds on it.
+
+---
+
+## 🖼 Screenshots
+
+### Built and live (Fall 2026)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/readme/live-home.jpg" alt="Home page"><br><sub><b>Home page</b>: services and the path to an estimate</sub></td>
+    <td width="50%"><img src="docs/readme/live-estimate.jpg" alt="Estimate request, step 1"><br><sub><b>Estimate request</b>: step 1 of the 4-step form</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/readme/live-service-area.jpg" alt="Service area page"><br><sub><b>Service area</b>: every city they serve, with a map</sub></td>
+    <td width="50%" valign="middle" align="center"><sub>Try it yourself:<br><a href="https://pmw-website-redesign-superseniors.vercel.app/"><b>pmw-website-redesign-superseniors.vercel.app</b></a><br><br>Staff pages need a login, so they are shown below from our design prototype.</sub></td>
+  </tr>
+</table>
+
+### Coming in CSC 191 (Figma prototype)
+
+These screens come from the team's Figma prototype, which we walked through with the Petersons. Names and numbers are sample data.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/readme/prototype-dashboard.jpg" alt="Owner dashboard prototype"><br><sub><b>Owner dashboard</b> (Sprint 5)</sub></td>
+    <td width="50%"><img src="docs/readme/prototype-calendar.jpg" alt="Schedule calendar prototype"><br><sub><b>Schedule calendar</b> (Sprint 5)</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/readme/prototype-payment.jpg" alt="Payment link prototype"><br><sub><b>Card payment by link</b> (Sprint 7)</sub></td>
+    <td width="50%"><img src="docs/readme/prototype-reports.jpg" alt="Lead source report prototype"><br><sub><b>Lead source report</b> (Sprint 7)</sub></td>
+  </tr>
+</table>
+
+---
+
+## ⚙ How it works
+
+```mermaid
+flowchart LR
+    C["Customer<br/>(phone or desktop)"] --> SITE
+    S["Owners and employees"] --> SITE
+
+    subgraph V["Vercel"]
+        SITE["React + Vite client<br/>public site and staff portal"]
+        API["Express API<br/>/api (serverless function)"]
+    end
+
+    SITE -- "fetch /api" --> API
+    SITE -- "staff login" --> AUTH["Supabase Auth"]
+    API --> DB[("Supabase Postgres<br/>row level security")]
+    API --> ST[("Supabase Storage<br/>private photo buckets")]
+    API --> MAIL["Resend<br/>transactional email"]
+    API -. "Spring 2027" .-> PAY["Stripe<br/>payment links"]
+```
+
+| Layer                      | Tools                                                                                              |
+| -------------------------- | -------------------------------------------------------------------------------------------------- |
+| Client (`client/`)         | React 19, Vite, TypeScript, React Router, Tailwind CSS                                             |
+| Server (`server/`, `api/`) | Node.js 22, Express 5, Helmet, Zod validation (shared with the client through `shared/`)           |
+| Data                       | Supabase (Postgres with row level security, Auth, Storage), schema changes only through migrations |
+| Email and payments         | Resend for email; Stripe payment links planned for Sprint 7                                        |
+| Quality                    | Vitest, Playwright, pgTAP database tests, ESLint, Prettier, GitHub Actions on every pull request   |
+| Hosting                    | Vercel (preview deployments for every branch, staging on `main`)                                   |
+
+---
+
+## 🗂 Data model (ERD)
+
+Built from the migrations in [`supabase/migrations`](supabase/migrations). Staff log in through Supabase Auth, and each login has one `staff_profiles` row with the same id. Customer photos and job media live in private Storage buckets; the tables below hold their paths.
+
+```mermaid
+erDiagram
+    AUTH_USERS ||--|| STAFF_PROFILES : "is"
+    STAFF_PROFILES |o--o{ CUSTOMER_NOTES : "writes"
+    STAFF_PROFILES |o--o{ JOB_HISTORY : "changes"
+    CUSTOMERS ||--o{ CUSTOMER_NOTES : "has"
+    CUSTOMERS |o--o{ INQUIRIES : "sends"
+    INQUIRIES ||--o{ INQUIRY_PHOTOS : "has"
+    CUSTOMERS ||--o{ JOBS : "books"
+    INQUIRIES |o--o| JOBS : "becomes"
+    JOBS ||--o{ JOB_STEPS : "has"
+    JOBS ||--o{ JOB_MEDIA : "has"
+    JOBS ||--o{ JOB_HISTORY : "logs"
+    JOBS ||--o{ PAYMENTS : "is paid by"
+
+    STAFF_PROFILES {
+        uuid id PK "same id as auth.users"
+        text full_name
+        text role "owner or employee"
+        text status "active or inactive"
+    }
+    CUSTOMERS {
+        uuid id PK
+        text first_name
+        text last_name
+        text email
+        text phone
+        text city
+        text preferred_contact
+        text lead_source
+        timestamptz deleted_at "soft delete"
+    }
+    CUSTOMER_NOTES {
+        uuid id PK
+        uuid customer_id FK
+        uuid author_id FK
+        text body
+    }
+    INQUIRIES {
+        uuid id PK
+        text inquiry_number "INQ-1001"
+        uuid customer_id FK
+        text item
+        text issue_type
+        text city
+        boolean in_service_area
+        text status "new, contacted, converted, closed"
+    }
+    INQUIRY_PHOTOS {
+        uuid id PK
+        uuid inquiry_id FK
+        text storage_path
+    }
+    JOBS {
+        uuid id PK
+        text job_number "J-1001"
+        uuid customer_id FK
+        uuid inquiry_id FK "one job per inquiry"
+        text status "scheduled, in_progress, completed, cancelled"
+        date scheduled_date
+        numeric amount
+        numeric estimated_hours
+        numeric actual_hours
+        boolean gallery_consent
+    }
+    JOB_STEPS {
+        uuid id PK
+        uuid job_id FK
+        text body
+        int position
+        boolean is_done
+    }
+    JOB_MEDIA {
+        uuid id PK
+        uuid job_id FK
+        text kind "photo or video"
+        text stage "before or after"
+        text storage_path
+        boolean in_gallery
+    }
+    JOB_HISTORY {
+        uuid id PK
+        uuid job_id FK
+        uuid changed_by FK
+        text field
+        text old_value
+        text new_value
+    }
+    PAYMENTS {
+        uuid id PK
+        uuid job_id FK
+        text stripe_session_id
+        numeric amount
+        text status "pending or paid"
+    }
+    SERVICE_CITIES {
+        bigint id PK
+        text name
+        boolean is_active
+        int display_order
+    }
+    TESTIMONIALS {
+        uuid id PK
+        text name
+        text city
+        text service
+        smallint rating
+        text status "pending, approved, rejected"
+    }
+    CONTACT_MESSAGES {
+        uuid id PK
+        text name
+        text email
+        text phone
+        text message
+    }
+```
+
+`service_cities`, `testimonials`, and `contact_messages` stand on their own. A `customer_repeat_status` view flags repeat customers. Every table has row level security, and the policies have their own tests in [`supabase/tests`](supabase/tests).
+
+---
+
+## 📅 Timeline (CSC 191)
+
+Pulled from our Jira backlog. Story points are the team's average estimate in hours. Following our advisor's process, we plan one sprint at a time: at the start of each sprint every teammate estimates its stories again, the average becomes the points, and the work is split evenly. The Spring numbers below are our planning estimates for every key feature still in the backlog.
+
+**Fall 2026 (CSC 190), Sprints 1 to 4: done.** 57 stories, 174 points. Foundation, public site, estimate request, inquiries, staff accounts, jobs, and the core CRM.
+
+```mermaid
+gantt
+    title CSC 191 plan, Spring 2027
+    dateFormat YYYY-MM-DD
+    axisFormat %b %d
+    section Sprint 5 (53 pts)
+    Jobs, schedule, dashboard, CRM finish      :s5, 2027-02-01, 14d
+    MVP complete                                :milestone, m1, 2027-02-14, 0d
+    section Sprint 6 (46 pts)
+    Job completion, media, gallery, testimonials :s6, 2027-02-15, 14d
+    section Sprint 7 (47 pts)
+    Payments, written estimates, reports       :s7, 2027-03-01, 14d
+    Client accounts and Stripe set up          :milestone, m3, 2027-03-14, 0d
+    section Sprint 8 (37 pts)
+    Exports, accessibility, testing, launch    :s8, 2027-03-15, 14d
+    Client testing, training, go-live          :milestone, m4, 2027-03-28, 0d
+```
+
+| Sprint | Dates            | Goal                                         | Key user stories                                                                                                                                                                                                          | Stories | Est. points |
+| ------ | ---------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-----: | :---------: |
+| **5**  | Feb 1 to Feb 14  | Job detail, schedule, dashboard, CRM finish  | Job page with edit history (SSPMW-88, 99), step checklists (119), schedule list/city/calendar (131), dashboard cards and panels (37, 55), customer notes, edit, delete (176, 373, 186), phone layouts (66, 108, 168, 188) |   17    |     53      |
+| **6**  | Feb 15 to Feb 28 | Job completion, media, gallery, testimonials | Mark job completed (226), phone photo and video upload (233, 251), public gallery with consent (204, 264, 307, 376), job summary print and PDF email (285, 295, 359), testimonial approval (316)                          |   16    |     46      |
+| **7**  | Mar 1 to Mar 14  | Payments, written estimates, reports         | Stripe payment link by email or text (84, 91, 105), auto-mark Paid (115), written estimate (57), reports page, lead sources, date filter (134, 145, 157), branded emails (173), server validation audit (187)             |   15    |     47      |
+| **8**  | Mar 15 to Mar 28 | Exports, quality, launch                     | Report exports to PDF and Excel/CSV (277, 293), jobs and customer reports (249, 255, 267), accessibility fixes (224), end-to-end tests (375), Privacy and Terms (29)                                                      |   13    |     37      |
+|        |                  |                                              | **Total for CSC 191**                                                                                                                                                                                                     | **61**  |   **183**   |
+
+### Key milestones
+
+| Date         | Milestone                                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Dec 11, 2026 | Senior Showcase (CSC 190)                                                                                                            |
+| Feb 14, 2027 | **MVP complete**: public site, estimate request, inquiries to jobs, and the full customer CRM, plus the owner dashboard and schedule |
+| Feb 28, 2027 | Job completion with photos and videos, public before/after gallery, emailed job summaries                                            |
+| Mar 14, 2027 | **Card payments built** with Stripe payment links, reports, and the Petersons' own production accounts set up                        |
+| Mar 28, 2027 | **Launch**: user acceptance testing with Girlie and Todd, owner guide and training, production go-live, Wix cancelled                |
+
+---
+
+## 🧪 Testing
+
+> 🚧 **Placeholder, to be completed in CSC 191.** This section will become the full test plan and results.
+
+**In place today:** more than 140 Vitest test files across the client, server, and shared code, Playwright browser tests for the main public flows, and pgTAP tests for row level security and database functions. GitHub Actions runs lint, format, type checks, and all of these on every pull request to `main`. Details are in [Testing and CI](#testing-and-ci-sspmw-232) below.
+
+**To do in CSC 191:**
+
+- [ ] End-to-end tests of the main flows, from estimate request to paid job (SSPMW-375)
+- [ ] Accessibility review and fixes: keyboard and screen reader (SSPMW-224)
+- [ ] Security review: all customer data behind login (SSPMW-302)
+- [ ] Backup and restore test (SSPMW-321)
+- [ ] User acceptance testing with the Petersons (SSPMW-344)
+- [ ] Test plan, coverage summary, and how to run every suite
+
+---
+
+## 🚀 Deployment
+
+> 🚧 **Placeholder, to be completed in CSC 191.** This section will become the production deployment and handoff guide.
+
+**Today:** every pull request gets a Vercel preview deployment, and `main` deploys to our [staging site](https://pmw-website-redesign-superseniors.vercel.app/), which uses the staging Supabase project. Setup details are in [Deploying (Vercel)](#deploying-vercel) below.
+
+**To do in CSC 191:**
+
+- [ ] The Petersons open their own Supabase, Resend, Stripe, and hosting accounts and invite the team (SSPMW-207)
+- [ ] Production environment variables and Stripe keys stored securely (SSPMW-68)
+- [ ] Move or register the domain and set up DNS (SSPMW-329)
+- [ ] Move content and photos from the Wix site (SSPMW-214)
+- [ ] Production launch and Wix cancellation (SSPMW-365)
+- [ ] Handoff notes: who owns which account and what each one costs per month
+
+---
+
+## 🧰 Developer instructions
+
+> 🚧 **Placeholder, to be completed in CSC 191.** This section will become the onboarding guide for whoever maintains the site after us.
+
+**Quick start** (Node.js 22, Git, and Docker Desktop for the local database):
+
+```bash
+git clone https://github.com/CSUS-Super-Seniors/PMW-Website-Redesign-SuperSeniors.git
+cd PMW-Website-Redesign-SuperSeniors
+npm install
+cp server/.env.example server/.env
+cp client/.env.example client/.env
+npm run db:start      # local Supabase
+npm run dev:server    # API on http://localhost:3001
+npm run dev:client    # site on http://localhost:5173
+```
+
+**How we work:** each Jira story gets one owner and a branch named with its key (`SSPMW-123-short-name`). Pull requests go to `main`, need a passing CI run and an approving review from a teammate, and include desktop and phone screenshots for UI work. Shared AI rules live in [`.clinerules`](.clinerules).
+
+**To do in CSC 191:**
+
+- [ ] Architecture walkthrough: folders, request flow, and where business rules live
+- [ ] How to add a page, an API route, and a migration, start to finish
+- [ ] Maintenance guide for the Petersons: renewals, backups, and who to call
+
+The full setup, scripts, and environment variables are in the [Developer reference](#-developer-reference) below.
+
+---
+
+## 👥 Team
+
+The professor asked us to skip fixed roles, so everyone works across the whole stack: database, API, UI, and tests.
+
+|     | Name                             | GitHub                                           |
+| --- | -------------------------------- | ------------------------------------------------ |
+| 🧭  | **Dimitry Visochin** (team lead) | [@XplosiveCow](https://github.com/XplosiveCow)   |
+| 🛠   | **Christine Pacia**              | [@pap3rbird](https://github.com/pap3rbird)       |
+| 🛠   | **Daniel Kirby**                 | [@danielgkirby](https://github.com/danielgkirby) |
+| 🛠   | **Devin Yohey**                  | [@DownDiggity](https://github.com/DownDiggity)   |
+| 🛠   | **Evan Zheng**                   | [@evanzheng44](https://github.com/evanzheng44)   |
+| 🛠   | **Nghia Nguyen**                 | [@nghhnguyen17](https://github.com/nghhnguyen17) |
+
+**Faculty advisor:** Kenneth Elliott
+
+---
+
+## 🙏 Acknowledgments
+
+Thank you to **Girlie and Todd Peterson** of **Peterson Mobile Woodworking** for trusting us with their business, joining our biweekly calls, and giving honest feedback on every prototype.
+
+---
+
+<br>
+
+# 🔧 Developer reference
+
+The sections below are the team's working documentation. Each feature section is named with its Jira keys. Keep them up to date when you add a script, an environment variable, a setup step, or a feature others need to know about.
 
 ## Getting started
 
